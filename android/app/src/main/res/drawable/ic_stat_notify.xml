@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 알림 상태바 아이콘(단색): 로고의 돋보기 글리프. Android가 흰색 실루엣으로만 그린다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M10.5,4.5a6,6 0,1 1,0 12a6,6 0,1 1,0 -12z"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.4"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M15,15L20.2,20.2"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+</vector>

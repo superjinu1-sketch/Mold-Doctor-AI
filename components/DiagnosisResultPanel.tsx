@@ -13,6 +13,7 @@ import ResultSheet from '@/components/ResultSheet';
 import { canSaveAsWorkStandard } from '@/lib/diagnoseToLedger';
 import { canShareImage, shareElementAsImage } from '@/lib/shareImage';
 import { isNativeApp } from '@/lib/platform';
+import { remindersSupported, scheduleOutcomeReminder, cancelOutcomeReminder, pendingReminderAt } from '@/lib/outcomeReminder';
 import { TEMP_FIELDS, MOLD_TEMP_FIELDS, MACHINE_PARAM_FIELDS, ADV_FIELD_GROUPS, type SettingField } from '@/lib/machineSettingsFields';
 
 // 조치 후 조건 확인 폼이 다루는 세팅 항목(조치 전 입력 폼과 같은 키·같은 라벨).
@@ -362,9 +363,11 @@ interface Props {
   pdfExporting?: boolean;    // PDF 저장 중: 모든 섹션 강제 펼침
   // D1: 설비 상세 → "이 조건으로 AI 추정" 경로에서만 전달되는 설비 컨텍스트(무마이그레이션).
   machineContext?: { label: string; count: number } | null;
+  /** 이 추정의 기록 id(= diagnosis_records.client_id). 앱의 결과 기록 알림에 쓴다. */
+  recordId?: string;
 }
 
-export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, followUpHistory = [], onResolved, onResolvedWithStatus, onStartFollowUp, onRetryInput, onNewEstimate, resinType, machineSettings, sessionId, defectPhotos = [], pdfExporting = false, machineContext = null }: Props) {
+export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, followUpHistory = [], onResolved, onResolvedWithStatus, onStartFollowUp, onRetryInput, onNewEstimate, resinType, machineSettings, sessionId, defectPhotos = [], pdfExporting = false, machineContext = null, recordId = '' }: Props) {
   const { t, locale } = useLocale();
   const [checkedItems, setCheckedItems] = useState<Set<number>>(new Set());
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -429,6 +432,29 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
     } finally {
       setSharing(false);
     }
+  };
+  // 3a 결과 기록 알림(앱 전용): 다음 날 오전 10시 1회. 권한 창은 버튼을 누른 뒤에만.
+  const [remindAt, setRemindAt] = useState<Date | null>(null);
+  const [remindMsg, setRemindMsg] = useState('');
+  const [remindOk, setRemindOk] = useState(false);
+  useEffect(() => {
+    const ok = remindersSupported() && !!recordId && !result.is_demo;
+    setRemindOk(ok);
+    if (ok) void pendingReminderAt(recordId).then(setRemindAt);
+  }, [recordId, result.is_demo]);
+  const fmtRemind = (d: Date) => locale === 'en'
+    ? `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:00`
+    : `${d.getMonth() + 1}/${d.getDate()} 오전 ${d.getHours()}시`;
+  const handleRemind = async () => {
+    setRemindMsg('');
+    const label = [resinType, defectTypeMain].filter(Boolean).join(' ');
+    const r = await scheduleOutcomeReminder(recordId, t('remind.notif_title'), t('remind.notif_body').replace('{label}', label));
+    if (r.ok) setRemindAt(r.at);
+    else setRemindMsg(t(r.reason === 'denied' ? 'remind.denied' : 'remind.failed'));
+  };
+  const handleRemindCancel = async () => {
+    await cancelOutcomeReminder(recordId);
+    setRemindAt(null);
   };
   const resolveFormRef = useRef<HTMLDivElement>(null); // A3 가이드 2번 → 해결 기록 폼으로 스크롤
 
@@ -786,6 +812,28 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
         </button>
       </div>
       {shareMsg && <p role="status" className="-mt-2 text-[length:var(--text-label)] text-muted">{shareMsg}</p>}
+      {remindOk && (
+        remindAt ? (
+          <div role="status" className="flex items-center gap-2 border border-[var(--ok-border)] bg-[var(--ok-bg)] rounded-[4px] pl-3 pr-1">
+            <span className="min-w-0 flex-1 py-2 text-[length:var(--text-body)] font-bold text-ink">✓ {t('remind.set').replace('{when}', fmtRemind(remindAt))}</span>
+            <button type="button" onClick={handleRemindCancel} className="shrink-0 min-h-[var(--touch-min)] px-3 text-[length:var(--text-body)] font-bold text-brand-ink">{t('remind.cancel')}</button>
+          </div>
+        ) : (
+          <div>
+            <button
+              type="button"
+              onClick={handleRemind}
+              className="w-full flex items-center justify-center gap-2 min-h-[var(--touch-cta)] rounded-[4px] border-2 border-ink bg-surface text-ink font-extrabold text-[length:var(--text-body)] active:bg-surface-sunken"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 11-6 0" />
+              </svg>
+              {t('remind.cta')}
+            </button>
+            {remindMsg && <p role="status" className="mt-1 text-[length:var(--text-label)] text-muted">{remindMsg}</p>}
+          </div>
+        )
+      )}
 
       {/* 분석한 불량 사진 (신선=업로드 / 복원=beforePhoto 1장). 값 없으면 미표시 */}
       {defectPhotos.length > 0 && (

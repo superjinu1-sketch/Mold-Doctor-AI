@@ -16,6 +16,7 @@ import { apiFetch } from '@/lib/apiBase';
 import { saveDiagnosisRecord, updateResolution, fetchRecentInputs, type HistoryRecord } from '@/lib/history-sync';
 import { REUSE_SS_KEY, recentSources, machineSources, type ReuseSource, type ReusableInput } from '@/lib/reuseInputs';
 import { listMachinesWithCurrent } from '@/lib/ledger';
+import { OPEN_RECORD_SS_KEY, cancelOutcomeReminder } from '@/lib/outcomeReminder';
 import { ADV_SETTING_KEYS } from '@/lib/machineSettingsFields';
 import { SAMPLE_DEMO_RESULT, SAMPLE_DEMO_RESULT_EN } from '@/lib/sample-demo';
 import { replaceDraftPhotos, loadDraftPhotos, clearDraftPhotos } from '@/lib/draftPhotoStore';
@@ -738,7 +739,13 @@ function DiagnoseContent() {
           if (pi.wallThicknessMax) setWallThicknessMax(pi.wallThicknessMax);
           if (pi.notes) setProductNotes(pi.notes);
         }
-        setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth' }), 150);
+        // 결과 기록 알림에서 열렸으면 "04 결과 기록"으로 바로 간다.
+        let toRecord = false;
+        try { toRecord = sessionStorage.getItem(OPEN_RECORD_SS_KEY) === '1'; sessionStorage.removeItem(OPEN_RECORD_SS_KEY); } catch { /* ignore */ }
+        setTimeout(() => {
+          const target = toRecord ? document.getElementById('sheet-record') : null;
+          (target ?? resultRef.current)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, toRecord ? 400 : 150);
       }
     } catch { /* ignore */ }
     // 폼 입력 복원 (리마운트/새로고침/토큰 리프레시·프로세스 킬 방어선, Part B — sessionStorage(v1)에
@@ -1519,6 +1526,7 @@ function DiagnoseContent() {
   // 예전에는 조치 전 입력 폼(settings)을 그대로 복사해, 불량을 만든 조건이 작업표준이 될 수 있었다.
   const handleResolvedWithStatus = async (status: string, memo: string, afterPhoto?: string, afterSettings?: Record<string, string>): Promise<boolean> => {
     if (!diagnosisId) return false;
+    void cancelOutcomeReminder(diagnosisId); // 기록했으면 다음 날 알림은 필요 없다
     let savedLocally = false;
     const resolvedAt = new Date().toISOString();
     try {
@@ -2646,6 +2654,7 @@ function DiagnoseContent() {
               defectPhotos={result.beforePhoto ? [result.beforePhoto] : images.map(img => img.base64)}
               pdfExporting={pdfExporting}
               machineContext={resultMachineContext}
+              recordId={diagnosisId}
             />
           </div>
         )}

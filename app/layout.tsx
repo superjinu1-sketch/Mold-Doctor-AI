@@ -4,6 +4,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import HelpWidget from '@/components/HelpWidget';
 import UpdateGate from '@/components/UpdateGate';
+import OutcomeReminderBridge from '@/components/OutcomeReminderBridge';
 import { LocaleProvider } from '@/contexts/LocaleContext';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { SITE_URL } from '@/lib/siteUrl';
@@ -93,6 +94,7 @@ export default function RootLayout({
             <Footer />
             <HelpWidget />
             <UpdateGate />
+            <OutcomeReminderBridge />
           </AuthProvider>
         </LocaleProvider>
       </body>

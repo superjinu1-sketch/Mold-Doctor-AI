@@ -374,7 +374,7 @@ export default function ResultSheet({
 
       {/* 04 결과 기록 — 기존 기록 폼을 해당 상태로 연다 */}
       {onRecord && (
-        <div data-share-skip className="border-t border-border-strong p-3.5 pb-4">
+        <div id="sheet-record" data-share-skip className="border-t border-border-strong p-3.5 pb-4 scroll-mt-20">
           <SecHead no={no()} title={t('sheet.s4')} />
           <p className="text-[length:var(--text-subhead)] font-extrabold text-ink mb-3">{t('sheet.s4_q')}</p>
           <div className="grid grid-cols-3 border-2 border-ink rounded-[4px] overflow-hidden">
