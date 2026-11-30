@@ -147,11 +147,14 @@ function CauseCard({ cause, defaultOpen = false }: { cause: CauseItem; defaultOp
       : { num: 'bg-[var(--border-strong)] text-ink', pct: 'text-muted', bar: 'bg-[var(--border-strong)]', edge: 'border-l-4 border-border' };
 
   const why = cause.scientific_reasoning || cause.detail;
+  // 1순위 카드는 확인법 한 줄(verification, 없으면 elimination)을 항상 보여 준다. 펼친 상세에서 같은 문단을
+  // 다시 찍지 않도록 그 항목은 뺀다(2026-11-30 실사용 점검: "Quick check"와 "Field Verification"이 같은 글).
+  const tellKey = rank === 1 ? (cause.verification ? 'verification' : cause.elimination ? 'elimination' : null) : null;
   const detail = [
-    { label: t('result.cause_evidence'), value: cause.evidence },
-    { label: t('result.cause_elimination'), value: cause.elimination },
-    { label: t('result.cause_verification'), value: cause.verification },
-  ].filter((d) => d.value);
+    { key: 'evidence', label: t('result.cause_evidence'), value: cause.evidence },
+    { key: 'elimination', label: t('result.cause_elimination'), value: cause.elimination },
+    { key: 'verification', label: t('result.cause_verification'), value: cause.verification },
+  ].filter((d) => d.value && d.key !== tellKey);
 
   return (
     <div data-pdf-block className={`bg-surface rounded-xl border border-border ${accent.edge} overflow-hidden`}>

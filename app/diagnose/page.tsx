@@ -201,13 +201,30 @@ const RESIN_OPTIONS = [
 const FORM_SS_KEY = 'molddoctor_form_v1';
 const FORM_LS_KEY = 'molddoctor_diagnose_draft_v2';
 const FORM_DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h — 지나면 복원하지 않고 정리
+// 로그인 게이트에서 막힌 제출을 로그인 직후 이어서 실행(app-simplify-renovation-v1). OAuth 왕복 후에도
+// 같은 탭·WebView면 sessionStorage가 남는다. 로그인 없이 창을 닫으면 지운다. 10분 지나면 무시.
+const PENDING_SUBMIT_KEY = 'molddoctor_pending_submit';
+const PENDING_SUBMIT_TTL_MS = 10 * 60 * 1000;
+
+// 섹션 끝 "다음 단계" 버튼 — 아코디언이 스스로 넘어가지 않아 다음 섹션을 찾아 여는 단계가 막혔다(2026-11-30 실사용 점검).
+function NextStepButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mt-5 w-full min-h-[var(--touch-cta)] rounded-xl border border-[var(--brand-border)] bg-brand-tint text-brand-ink font-bold text-body hover:bg-surface transition-colors"
+    >
+      {label} →
+    </button>
+  );
+}
 
 // 폼 섹션 아코디언 (표현 전용). 한 번에 하나 펼침 + 완료 시 ✓.
 function FormSection({ step, title, open, complete, optional = false, onToggle, children }: {
   step: number; title: string; open: boolean; complete: boolean; optional?: boolean; onToggle: () => void; children: ReactNode;
 }) {
   return (
-    <section className="bg-surface rounded-[var(--radius-card-lg)] border border-border overflow-hidden">
+    <section id={`form-step-${step}`} className="bg-surface rounded-[var(--radius-card-lg)] border border-border overflow-hidden scroll-mt-20">
       <button
         type="button"
         onClick={onToggle}
@@ -269,6 +286,11 @@ function DiagnoseContent() {
   const [authOpen, setAuthOpen] = useState(false);
   // 이 화면에서 로그인 창을 열 때는 항상 복귀 경로를 함께 기억한다(로그인 후 홈이 아닌 이 화면으로).
   const openLogin = () => { setAuthReturn('/diagnose'); setAuthOpen(true); };
+  // 섹션을 열고 그 섹션 머리로 스크롤(다음 단계 버튼·필수 항목 안내 공용).
+  const goToSection = (n: number) => {
+    setOpenSection(n);
+    setTimeout(() => document.getElementById(`form-step-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
   // 온도 입력 단위(°C/°F). 서버가 °F를 °C로 환산해 분석한다. 미국 사용자용(페르소나 평가 2026-10-20 Mike).
   // 선택은 이 기기에 기억한다(정적 내보내기 하이드레이션 불일치를 피하려고 마운트 후 읽는다).
   const [tempUnit, setTempUnitState] = useState<'C' | 'F'>('C');
@@ -323,6 +345,10 @@ function DiagnoseContent() {
   const [resultMachineContext, setResultMachineContext] = useState<{ label: string; count: number } | null>(null);
   const [historyCount, setHistoryCount] = useState(0);
   const [error, setError] = useState('');
+  // 필수 항목 누락은 페이지 맨 아래 공용 오류 상자가 아니라 해당 입력칸 바로 아래에 보인다.
+  const [fieldError, setFieldError] = useState<'defect' | 'resin' | null>(null);
+  // 임시저장(텍스트+사진) 복원이 끝났는지 — 로그인 후 이어서 제출할 때 사진이 빠지지 않게 기다린다.
+  const [draftReady, setDraftReady] = useState(false);
 
   // Follow-up state
   const [round, setRound] = useState(1);
@@ -651,7 +677,10 @@ function DiagnoseContent() {
           if (imgs.length > 0) setImages(imgs);
           if (drawings.length > 0) setMoldDrawings(drawings);
         } catch { /* ignore */ }
+        setDraftReady(true);
       })();
+    } else {
+      setDraftReady(true);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -724,10 +753,13 @@ function DiagnoseContent() {
       weight, wallThicknessMin, wallThicknessMax, productNotes,
       images, moldDrawings]);
 
-  // 수기 수지 필드: 저장값·복원·샘플·자동채움으로 resinType이 채워지면 펼침 (기본 접힘)
+  // 수기 수지 필드(충전재·난연 등): 기본 접힘. 복원·샘플·자동채움으로 실제 값이 들어왔을 때만 펼친다.
+  // 예전엔 수지만 골라도 펼쳐져 대부분 필요 없는 칸 5개가 늘어났다(2026-11-30 실사용 점검).
   useEffect(() => {
-    if (resinType || customResin) setManualResinOpen(true);
-  }, [resinType, customResin]);
+    if ((filler && filler !== '없음') || fillerContent || (flameRetardant && flameRetardant !== '없음') || resinDetail) {
+      setManualResinOpen(true);
+    }
+  }, [filler, fillerContent, flameRetardant, resinDetail]);
 
   // '기타 (직접 입력)' 선택 시 입력 칸으로 자동 포커스
   useEffect(() => {
@@ -1033,34 +1065,34 @@ function DiagnoseContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // 샘플 데모 판정 스냅샷 — 제출 시 isDemo 판정과 하단 바 안내 문구가 같은 기준을 쓴다.
+  const buildSnapshot = () => JSON.stringify({
+    defectType, resinType,
+    nozzleTemp: settings.nozzleTemp, zone1Temp: settings.zone1Temp, zone2Temp: settings.zone2Temp,
+    moldTempFixed: settings.moldTempFixed, injPressure1: settings.injPressure1, holdPressure: settings.holdPressure,
+    injSpeed1: settings.injSpeed1, holdTime: settings.holdTime, coolTime: settings.coolTime,
+    // 샘플 로드 후 사진만 교체하는 우회 차단 — 이미지가 달라지면 스냅샷도 달라져 isDemo가 false로 떨어진다.
+    images: imageIdentity(images),
+  });
+  const demoReady = demoSnapshot !== null && buildSnapshot() === demoSnapshot;
+
   const handleDiagnose = async () => {
-    // 검증 실패 시 조용한 무반응 금지 — 명시적 메시지 + 에러 위치로 스크롤
-    const showValidationError = (msg: string) => {
-      setError(msg);
-      setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
-    };
+    // 검증 실패 시 조용한 무반응 금지 — 해당 입력칸 아래에 안내하고 그 섹션으로 스크롤
     // 필수: 불량 정보(유형·설명·이미지 중 최소 1개). 섹션1 입력 소실 시 빈 채로 제출되어 오진되는 것을 차단.
     const effectiveDefect = defectType === '기타 (직접 입력)' ? customDefect : defectType;
     if (!effectiveDefect && !defectDescription.trim() && images.length === 0) {
-      setOpenSection(1); // 접힌 섹션 펼쳐 입력 가능하게
-      showValidationError(t('err.defect_required'));
+      setFieldError('defect');
+      goToSection(1);
       return;
     }
     const effectiveResin = resinType === '기타 (직접 입력)' ? customResin : resinType;
     if (!effectiveResin) {
-      setOpenSection(2);
-      setManualResinOpen(true); // 접혀 있으면 필수 수지 필드 펼쳐 보이게
-      showValidationError(t('err.resin_required'));
+      setFieldError('resin');
+      goToSection(2);
       return;
     }
-    const currentSnapshot = JSON.stringify({
-      defectType, resinType,
-      nozzleTemp: settings.nozzleTemp, zone1Temp: settings.zone1Temp, zone2Temp: settings.zone2Temp,
-      moldTempFixed: settings.moldTempFixed, injPressure1: settings.injPressure1, holdPressure: settings.holdPressure,
-      injSpeed1: settings.injSpeed1, holdTime: settings.holdTime, coolTime: settings.coolTime,
-      // 샘플 로드 후 사진만 교체하는 우회 차단 — 이미지가 달라지면 스냅샷도 달라져 isDemo가 false로 떨어진다.
-      images: imageIdentity(images),
-    });
+    setFieldError(null);
+    const currentSnapshot = buildSnapshot();
     const isDemo = demoSnapshot !== null && currentSnapshot === demoSnapshot;
 
     // 단위 착오 점검(모든 라운드, 로그인 확인보다 먼저: 크레딧과 무관하고 로그인 전에 바로잡는 편이 낫다). 10·11월 기록 17건 중 6건이 °F를 °C로, psi를 bar로, kgf/cm²를 MPa로 넣은 값이었다.
@@ -1077,6 +1109,7 @@ function DiagnoseContent() {
       // 구글로 바로 보내지 않고 로그인 창(구글·애플·이메일)을 연다. 로그인 후엔 이 화면으로 돌아오고,
       // 입력하던 내용은 폼 임시저장(Part B)이 복원한다.
       setError(t('auth.login_required'));
+      try { sessionStorage.setItem(PENDING_SUBMIT_KEY, String(Date.now())); } catch { /* 저장 불가 — 로그인 후 다시 누르면 된다 */ }
       openLogin();
       return;
     }
@@ -1236,6 +1269,33 @@ function DiagnoseContent() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // 로그인 게이트에서 막혔던 제출을 로그인 직후 이어서 실행 — 사용자가 "시작"을 두 번 누르지 않게 한다.
+  // 임시저장 복원(사진 포함)이 끝난 뒤에만 실행하고, 단위·빈 셋팅 점검은 handleDiagnose 안에서 그대로 거친다.
+  useEffect(() => {
+    if (!user || !draftReady || result || isLoading) return;
+    let at = 0;
+    try {
+      at = Number(sessionStorage.getItem(PENDING_SUBMIT_KEY) || 0);
+      sessionStorage.removeItem(PENDING_SUBMIT_KEY);
+    } catch { return; }
+    if (!at || Date.now() - at > PENDING_SUBMIT_TTL_MS) return;
+    setError('');
+    void handleDiagnose();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, draftReady]);
+
+  // 로그인 없이 로그인 창을 닫으면 대기 중인 제출을 취소한다(나중에 따로 로그인했을 때 갑자기 제출되지 않게).
+  const userRef = useRef(user);
+  userRef.current = user;
+  const handleAuthClose = () => {
+    setAuthOpen(false);
+    setTimeout(() => {
+      if (!userRef.current) {
+        try { sessionStorage.removeItem(PENDING_SUBMIT_KEY); } catch { /* ignore */ }
+      }
+    }, 1500);
   };
 
   const handleSavePDF = async () => {
@@ -1630,7 +1690,11 @@ function DiagnoseContent() {
               })}
             </div>
             <p className="mt-1.5 text-[length:var(--text-label)] text-faint">{t('step1.desc_hint')}</p>
+            {fieldError === 'defect' && !effectiveDefectType && !defectDescription.trim() && images.length === 0 && (
+              <p role="alert" className="mt-2 text-[length:var(--text-body)] text-danger">{t('err.defect_required')}</p>
+            )}
           </div>
+          <NextStepButton label={t('form.next_resin')} onClick={() => goToSection(2)} />
         </FormSection>
 
         {/* STEP 2: Resin Info */}
@@ -1662,6 +1726,9 @@ function DiagnoseContent() {
             </select>
             {resinType === '기타 (직접 입력)' && (
               <input type="text" className={`${inputCls} mt-2`} placeholder={t('step2.resin_custom')} value={customResin} onChange={(e) => setCustomResin(e.target.value)} />
+            )}
+            {fieldError === 'resin' && !(resinType === '기타 (직접 입력)' ? customResin.trim() : resinType) && (
+              <p role="alert" className="mt-2 text-[length:var(--text-body)] text-danger">{t('err.resin_required')}</p>
             )}
           </div>
           {/* 포대 라벨 사진 자동 입력 */}
@@ -1758,6 +1825,7 @@ function DiagnoseContent() {
               </div>
             </div>
           )}
+          <NextStepButton label={t('form.next_settings')} onClick={() => goToSection(3)} />
         </FormSection>
 
         {/* STEP 3: Machine Settings */}
@@ -2081,6 +2149,7 @@ function DiagnoseContent() {
               </div>
             )}
           </div>
+          <NextStepButton label={t('form.next_mold')} onClick={() => goToSection(4)} />
         </FormSection>
 
         {/* STEP 4: Mold & Product Info */}
@@ -2434,7 +2503,7 @@ function DiagnoseContent() {
         )}
       </div>
 
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+      <AuthModal open={authOpen} onClose={handleAuthClose} />
 
       {/* 하단 sticky 진단하기 바 (입력 단계에만) */}
       {!result && (
@@ -2443,7 +2512,9 @@ function DiagnoseContent() {
             <div className="flex-1 min-w-0 text-sm leading-tight">
               {!effectiveDefectType
                 ? <span className="text-muted font-medium">{t('step1.defect_required_gate')}</span>
-                : user
+                : demoReady
+                  ? <span className="text-muted">{t('sticky.demo_hint')}</span>
+                  : user
                   ? (
                     <span className="text-faint flex items-center gap-1 flex-wrap">
                       <span className="text-ink">{t('sticky.credit_cost')}</span>
