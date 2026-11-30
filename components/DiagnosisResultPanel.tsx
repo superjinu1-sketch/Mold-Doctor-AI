@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/apiBase';
 import { IconMessage, IconCamera, IconCheckSquare, IconNote, IconClipboard } from '@/components/icons';
 import { useAuth } from '@/contexts/AuthContext';
 import SaveAsWorkStandardModal from '@/components/SaveAsWorkStandardModal';
+import ResultSheet from '@/components/ResultSheet';
 import { canSaveAsWorkStandard } from '@/lib/diagnoseToLedger';
 import { TEMP_FIELDS, MOLD_TEMP_FIELDS, MACHINE_PARAM_FIELDS, ADV_FIELD_GROUPS, type SettingField } from '@/lib/machineSettingsFields';
 
@@ -71,17 +72,6 @@ interface DiagnosisResult {
     output_tokens: number;
     cache_read: number;
   };
-}
-
-function SeverityBadge({ severity }: { severity: string }) {
-  const { t } = useLocale();
-  const config = {
-    high: { key: 'result.severity_high', cls: 'bg-[var(--danger-bg)] text-danger border border-[var(--danger-border)]' },
-    medium: { key: 'result.severity_medium', cls: 'bg-[var(--warn-bg)] text-warn border border-[var(--warn-border)]' },
-    low: { key: 'result.severity_low', cls: 'bg-brand-tint text-brand-ink border border-[var(--brand-border)]' },
-  };
-  const c = config[severity as keyof typeof config] || config.medium;
-  return <span className={`px-3 py-1 rounded-full text-sm font-bold ${c.cls}`}>{t(c.key)}</span>;
 }
 
 function DirectionArrow({ direction }: { direction?: string }) {
@@ -641,7 +631,12 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
       .map(f => `${t(f.labelKey)} ${ms[f.key]}${unit(f.key)}`)
       .join(', ');
   })();
-  const topCause = causes[0]?.description;
+  // 시트의 "결과 기록" 버튼 → 아래 기존 기록 폼을 그 상태로 열고 스크롤.
+  const openRecord = (status: 'solved' | 'partial' | 'unsolved') => {
+    setResolvedStatus(status);
+    setShowResolvedForm(true);
+    setTimeout(() => resolveFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
 
   return (
     <PdfExportContext.Provider value={pdfExporting}>
@@ -702,99 +697,48 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
         </div>
       )}
 
-      {/* Summary Card */}
-      <div data-pdf-block className="bg-surface rounded-[var(--radius-card-lg)] p-4 sm:p-6 border border-border">
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-[length:var(--text-h2)] sm:text-[length:var(--text-h1)] font-bold text-ink leading-tight">
-              {defectTypeMain}
-              {defectTypeSub && <span className="text-faint text-base font-normal ml-2">({defectTypeSub})</span>}
-            </h2>
-            <div className="flex items-center gap-3 mt-2 flex-wrap">
-              <SeverityBadge severity={severity} />
-              <span className={`px-3 py-1 rounded-full text-sm font-bold ${roundBadge.cls}`}>{roundBadge.label}</span>
-              {result?.tier === 'complex'
-                ? <span className="px-3 py-1 rounded-full text-sm font-bold bg-[var(--warn-bg)] text-warn border border-[var(--warn-border)]">{t('summary.complex_badge')}</span>
-                : <span className="px-3 py-1 rounded-full text-sm font-bold bg-brand-tint text-brand-ink border border-[var(--brand-border)]">{t('summary.basic_badge')}</span>
-              }
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onSavePDF}
-            className="flex items-center gap-2 bg-brand-tint text-brand-ink hover:bg-[var(--brand-border)] px-3.5 rounded-[var(--radius-cta)] text-body font-semibold transition-colors whitespace-nowrap min-h-[44px]"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            {t('summary.pdf_btn')}
-          </button>
-        </div>
-        {/* 결론: 원인 1줄 (한눈) */}
-        {topCause && (
-          <div>
-            <div className="text-xs font-bold text-faint uppercase tracking-wider mb-1">{t('conclusion.cause')}</div>
-            <p className="text-[length:var(--text-subhead)] font-bold text-ink leading-snug">{topCause}</p>
-          </div>
-        )}
-
-        {/* 결론: 지금 바꿀 셋팅 1~3 (현재 → 권장) */}
-        {topActions.length > 0 && (
-          <div className="mt-4">
-            <div className="text-xs font-bold text-faint uppercase tracking-wider mb-2">{t('conclusion.actions')}</div>
-            <div className="space-y-2">
-              {topActions.map((rec, i) => {
-                const isCheck = rec.direction === 'same' || rec.current === rec.recommended;
-                return (
-                  <div key={i} className="bg-surface-sunken rounded-[var(--radius-card)] p-3 border border-[var(--brand-border)]">
-                    <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                      <span className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand text-on-brand text-[length:var(--text-label)] font-bold">{i + 1}</span>
-                      <span className="font-semibold text-muted text-[length:var(--text-body)] min-w-0 break-words">{rec.parameter}</span>
-                      {isCheck && <span className="text-[length:var(--text-label)] px-2 py-0.5 rounded-full bg-brand-tint text-brand-ink font-medium">{t('conclusion.check_first')}</span>}
-                    </div>
-                    {isCheck ? (
-                      <p className="text-ink font-bold text-[length:var(--text-body)] break-words">{rec.recommended}</p>
-                    ) : (
-                      <div className="flex items-start gap-1.5">
-                        <span className="text-muted text-[length:var(--text-body)] min-w-0 break-words">{rec.current || '-'}</span>
-                        <span className="text-faint shrink-0">→</span>
-                        <span className="text-ink font-bold text-[length:var(--text-body)] flex items-start gap-1 min-w-0 break-words"><DirectionArrow direction={rec.direction} />{rec.recommended}</span>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {topActions.length > 1 && <p className="text-[length:var(--text-body)] text-muted">{t('conclusion.one_at_a_time')}</p>}
-            </div>
-          </div>
-        )}
-
-        <p className="mt-4 text-muted text-base leading-relaxed bg-surface-sunken rounded-lg p-4 max-w-[68ch]">{summary}</p>
-        <p className="mt-3 text-faint text-[length:var(--text-label)] leading-relaxed max-w-[68ch]">{t('result.ai_guide_disclaimer')}</p>
-
-        {/* 분석한 불량 사진 (신선=업로드 / 복원=beforePhoto 1장). 값 없으면 미표시 */}
-        {defectPhotos.length > 0 && (
-          <div className="mt-3">
-            <div className="text-[length:var(--text-label)] font-bold text-brand-ink mb-1.5">{locale === 'en' ? 'Analyzed defect photo' : '분석한 불량 사진'}</div>
-            <div className="flex gap-2 flex-wrap">
-              {defectPhotos.slice(0, 4).map((p, i) => (
-                <img key={i} src={p.startsWith('data:') ? p : `data:image/jpeg;base64,${p}`} alt="" className="w-24 h-24 object-cover rounded-lg border border-border" />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {result?.defect_phase && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <span className="text-xs px-2 py-1 rounded-full bg-brand-tint text-brand-ink font-medium">
-              {result.defect_phase === 'filling' ? t('summary.phase_filling') :
-               result.defect_phase === 'packing' ? t('summary.phase_packing') :
-               result.defect_phase === 'cooling' ? t('summary.phase_cooling') :
-               result.defect_phase === 'ejection' ? t('summary.phase_ejection') : t('summary.phase_material')}
-            </span>
-          </div>
-        )}
+      {/* 결과 1층: 조건표 시트(눈금자·공정 사이클·램프·원인 막대). 예전 요약 카드(글 위주)를 대신한다. */}
+      <ResultSheet
+        defectMain={defectTypeMain}
+        defectSub={defectTypeSub}
+        severity={severity}
+        round={round}
+        tier={result?.tier}
+        resinType={resinType}
+        summary={summary}
+        defectPhase={result?.defect_phase}
+        processWindow={processWindow as Record<string, { status: 'ok' | 'warning' | 'critical'; note: string } | undefined>}
+        pwLabels={processWindowLabelMap}
+        causes={causes}
+        actions={topActions}
+        onRecord={result.is_demo ? undefined : openRecord}
+        forceOpen={pdfExporting}
+      />
+      <div className="flex items-start gap-3">
+        <p className="flex-1 text-faint text-[length:var(--text-label)] leading-relaxed max-w-[68ch] pt-1">{t('result.ai_guide_disclaimer')}</p>
+        <button
+          type="button"
+          onClick={onSavePDF}
+          className="shrink-0 flex items-center gap-1.5 border border-border-strong bg-surface text-ink hover:bg-surface-sunken px-3 rounded-[4px] text-[length:var(--text-body)] font-bold transition-colors min-h-[var(--touch-min)]"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          {t('summary.pdf_btn')}
+        </button>
       </div>
+
+      {/* 분석한 불량 사진 (신선=업로드 / 복원=beforePhoto 1장). 값 없으면 미표시 */}
+      {defectPhotos.length > 0 && (
+        <div data-pdf-block>
+          <div className="text-[length:var(--text-label)] font-bold text-faint mb-1.5">{locale === 'en' ? 'Analyzed defect photo' : '분석한 불량 사진'}</div>
+          <div className="flex gap-2 flex-wrap">
+            {defectPhotos.slice(0, 4).map((p, i) => (
+              <img key={i} src={p.startsWith('data:') ? p : `data:image/jpeg;base64,${p}`} alt="" className="w-24 h-24 object-cover rounded-[4px] border border-border" />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* D1 설비 이력 참고 배지 — 설비 상세에서 넘어온 추정에만, 작업표준 건수를 아는 경우에만.
           DB에 저장하지 않는 화면 컨텍스트라 PDF 블록에도 넣지 않는다. */}
@@ -805,24 +749,9 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
         </div>
       )}
 
-      {/* A3 다음 단계 가이드 · 기존 핸들러로 스크롤·안내만, 새 로직 없음.
-          data-pdf-block이 아니라 PDF에는 담기지 않는다(화면 안내 전용).
-          데모(샘플)에는 해결 기록 폼 자체가 없어 2번이 무동작이고, 기록·저장을 권할 자리도
-          아니라 제외한다. */}
-      {!result.is_demo && (
-        <div className="mb-4 rounded-xl border border-[var(--brand-border)] bg-brand-tint px-4 py-3">
-          <p className="text-label font-bold text-brand-ink mb-2">{t('result.next_title')}</p>
-          <ol className="space-y-1.5 text-sm text-ink">
-            <li>1. {t('result.next_1')} <span className="text-muted">{t('result.next_1_sub')}</span></li>
-            <li>2. <button type="button" onClick={() => resolveFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="underline underline-offset-2 font-semibold">{t('result.next_2')}</button> <span className="text-muted">{t('result.next_2_sub')}</span></li>
-            <li>3. {t('result.next_3')} <span className="text-muted">{t('result.next_3_sub')}</span></li>
-          </ol>
-        </div>
-      )}
-
       {/* Causes */}
       {causes.length > 0 && (
-        <Collapsible title={t('causes.title')} defaultOpen>
+        <Collapsible title={t('causes.title')}>
           <div className="space-y-3">
             {causes.map((cause) => (
               <CauseCard key={cause.rank} cause={cause} defaultOpen={cause.rank === 1} />
