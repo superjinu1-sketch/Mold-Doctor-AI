@@ -156,6 +156,31 @@ export async function fetchServerHistory(userId: string): Promise<HistoryRecord[
   }
 }
 
+/** "지난 조건으로 시작"용 가벼운 조회 — 사진·결과 본문 없이 입력만(최신순 N건). 실패 시 null. */
+export async function fetchRecentInputs(userId: string, limit = 15): Promise<Record<string, unknown>[] | null> {
+  try {
+    const { data, error } = await supabase
+      .from('diagnosis_records')
+      .select('client_id, created_at, defect_type, summary, before_resin, before_settings, before_input')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !data) return null;
+    return data.map((r: Row) => ({
+      id: String(r.client_id),
+      timestamp: r.created_at,
+      defect_type: r.defect_type,
+      summary: r.summary,
+      beforeResin: r.before_resin,
+      beforeSettings: r.before_settings,
+      beforeInput: r.before_input,
+    }));
+  } catch (e) {
+    reportClientError('history-sync.fetchRecentInputs', e);
+    return null;
+  }
+}
+
 /** 크레딧 거래내역 (최신순 N건). */
 export async function fetchLedger(userId: string, limit = 30): Promise<LedgerEntry[]> {
   try {

@@ -13,7 +13,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { authHeaders } from '@/lib/supabase/authHeader';
 import { downscaleImageClient, safeLocalStorageSet } from '@/lib/clientDownscale';
 import { apiFetch } from '@/lib/apiBase';
-import { saveDiagnosisRecord, updateResolution, type HistoryRecord } from '@/lib/history-sync';
+import { saveDiagnosisRecord, updateResolution, fetchRecentInputs, type HistoryRecord } from '@/lib/history-sync';
+import { REUSE_SS_KEY, recentSources, machineSources, type ReuseSource, type ReusableInput } from '@/lib/reuseInputs';
+import { listMachinesWithCurrent } from '@/lib/ledger';
+import { ADV_SETTING_KEYS } from '@/lib/machineSettingsFields';
+import { SAMPLE_DEMO_RESULT, SAMPLE_DEMO_RESULT_EN } from '@/lib/sample-demo';
 import { replaceDraftPhotos, loadDraftPhotos, clearDraftPhotos } from '@/lib/draftPhotoStore';
 import { IconClipboard, IconCamera } from '@/components/icons';
 import { SAMPLE_CASES } from '@/lib/sampleCase';
@@ -418,6 +422,86 @@ function DiagnoseContent() {
   const resultRef = useRef<HTMLDivElement>(null);
   const followUpFormRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
+
+  // 지난 조건으로 시작(2026-11-30 재방문 개선): 작업표준 설비·최근 추정 → 칩 한 번으로 수지·셋팅·금형/제품을 채운다.
+  // 불량 유형·증상·사진은 매번 다르므로 건드리지 않는다. 채운 뒤 "되돌리기"로 바로 원래 입력으로 돌아갈 수 있다.
+  const [reuseSources, setReuseSources] = useState<ReuseSource[]>([]);
+  const [reuseApplied, setReuseApplied] = useState<{ title: string; undo: () => void } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const demoSummaries = [SAMPLE_DEMO_RESULT.summary, SAMPLE_DEMO_RESULT_EN.summary];
+    let local: Record<string, unknown>[] = [];
+    try { local = JSON.parse(localStorage.getItem('diagnoseHistory') || '[]'); } catch { /* ignore */ }
+    const recentLocal = recentSources(local, locale, { demoSummaries });
+    setReuseSources(recentLocal);
+    if (user) {
+      (async () => {
+        const [machines, server] = await Promise.all([listMachinesWithCurrent(user.id), fetchRecentInputs(user.id, 15)]);
+        if (!alive) return;
+        const recents = server && server.length > 0 ? recentSources(server, locale, { demoSummaries }) : recentLocal;
+        setReuseSources([...machineSources(machines, ADV_SETTING_KEYS, 3), ...recents].slice(0, 5));
+      })().catch(() => { /* 조회 실패 — 로컬 기록만 */ });
+    }
+    return () => { alive = false; };
+  }, [user, locale]);
+  const applyReuse = (title: string, input: ReusableInput) => {
+    const snap = {
+      resinType, customResin, filler, fillerContent, flameRetardant, flameRetardantThickness, flameRetardantType,
+      resinDetail, resinGrade, settings, advSettings, tempUnit,
+      moldType, gateType, cavities, runnerType, weight, wallThicknessMin, wallThicknessMax, productNotes,
+    };
+    if (input.resinType) {
+      const isPreset = RESIN_OPTIONS.some(g => g.options.includes(input.resinType!));
+      if (isPreset) { setResinType(input.resinType); setCustomResin(''); }
+      else { setResinType('기타 (직접 입력)'); setCustomResin(input.resinType); }
+    }
+    const ri = input.resinInfo ?? {};
+    if (ri.filler) setFiller(ri.filler);
+    if (ri.fillerContent) setFillerContent(ri.fillerContent);
+    if (ri.flameRetardant) setFlameRetardant(ri.flameRetardant);
+    if (ri.flameRetardantThickness) setFlameRetardantThickness(ri.flameRetardantThickness);
+    if (ri.flameRetardantType) setFlameRetardantType(ri.flameRetardantType);
+    if (ri.resinDetail) setResinDetail(ri.resinDetail);
+    if (ri.resinGrade) setResinGrade(ri.resinGrade);
+    // 셋팅은 섞지 않고 통째로 바꾼다(다른 설비 값이 남으면 엉뚱한 조합이 된다). 압력 단위는 출처 값 우선.
+    setSettings(prev => {
+      const next = { ...prev };
+      for (const k of Object.keys(next) as (keyof typeof next)[]) if (k !== 'pressureUnit') next[k] = '';
+      return { ...next, ...(input.settings ?? {}) } as typeof prev;
+    });
+    setAdvSettings(prev => {
+      const next = { ...prev };
+      for (const k of Object.keys(next) as (keyof typeof next)[]) next[k] = (k === 'dryerType' || k === 'valveGate' || k === 'colorType') ? '없음' : '';
+      return { ...next, ...(input.advSettings ?? {}) } as typeof prev;
+    });
+    if (input.tempUnit) setTempUnit(input.tempUnit);
+    const mi = input.moldInfo ?? {};
+    if (mi.moldType) setMoldType(mi.moldType);
+    if (mi.gateType) setGateType(mi.gateType);
+    if (mi.cavities) setCavities(mi.cavities);
+    if (mi.runnerType) setRunnerType(mi.runnerType);
+    const pi = input.productInfo ?? {};
+    if (pi.weight) setWeight(pi.weight);
+    if (pi.wallThicknessMin) setWallThicknessMin(pi.wallThicknessMin);
+    if (pi.wallThicknessMax) setWallThicknessMax(pi.wallThicknessMax);
+    if (pi.notes) setProductNotes(pi.notes);
+    setExtractedFields(new Set());
+    setFieldError(null);
+    setReuseApplied({
+      title,
+      undo: () => {
+        setResinType(snap.resinType); setCustomResin(snap.customResin);
+        setFiller(snap.filler); setFillerContent(snap.fillerContent);
+        setFlameRetardant(snap.flameRetardant); setFlameRetardantThickness(snap.flameRetardantThickness);
+        setFlameRetardantType(snap.flameRetardantType); setResinDetail(snap.resinDetail); setResinGrade(snap.resinGrade);
+        setSettings(snap.settings); setAdvSettings(snap.advSettings); setTempUnit(snap.tempUnit);
+        setMoldType(snap.moldType); setGateType(snap.gateType); setCavities(snap.cavities); setRunnerType(snap.runnerType);
+        setWeight(snap.weight); setWallThicknessMin(snap.wallThicknessMin); setWallThicknessMax(snap.wallThicknessMax);
+        setProductNotes(snap.productNotes);
+        setReuseApplied(null);
+      },
+    });
+  };
   // #54: 이력 복원 뷰에서는 draft 자동저장을 중단한다. 복원으로 세팅된 폼 값이
   // FORM_LS_KEY에 재저장되어 이후 "새 추정" 진입 시 유령 로드되는 역류 오염 방지.
   // 리마운트 시 자연 초기화. (트레이드오프: 복원 뷰에서의 수기 수정은 draft 미보호 — 허용)
@@ -761,6 +845,18 @@ function DiagnoseContent() {
           mediaType: data.photo.mediaType || 'image/jpeg',
         }].slice(0, 5));
       }
+    } catch { /* ignore */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 기록 화면 "이 조건으로 새로 추정" → 입력만 채운 새 폼(결과는 열지 않는다). 위 draft 복원보다 뒤에 둬서 이 값이 이긴다.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(REUSE_SS_KEY);
+      if (!raw) return;
+      sessionStorage.removeItem(REUSE_SS_KEY);
+      const data = JSON.parse(raw) as { title?: string; input?: ReusableInput };
+      if (data.input) applyReuse(data.title || '', data.input);
     } catch { /* ignore */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1577,6 +1673,51 @@ function DiagnoseContent() {
       )}
 
       {!result && <div className="max-w-3xl mx-auto mb-4"><OutcomeNudge /></div>}
+
+      {/* 지난 조건으로 시작 — 작업표준 설비·최근 추정 칩. 누르면 수지·셋팅·금형/제품만 채운다. */}
+      {!result && (reuseApplied || reuseSources.length > 0) && (
+        <div className="max-w-3xl mx-auto mb-3">
+          {reuseApplied ? (
+            <div role="status" className="flex items-center gap-2 border border-[var(--ok-border)] bg-[var(--ok-bg)] rounded-[4px] pl-3 pr-1">
+              <span className="min-w-0 flex-1 py-2 text-[length:var(--text-body)] text-ink">
+                <b className="font-extrabold">✓ {t('reuse.applied').replace('{name}', reuseApplied.title)}</b>
+                <span className="text-muted"> · {t('reuse.applied_hint')}</span>
+              </span>
+              <button
+                type="button"
+                onClick={reuseApplied.undo}
+                className="shrink-0 min-h-[var(--touch-min)] px-3 text-[length:var(--text-body)] font-bold text-brand-ink"
+              >
+                {t('reuse.undo')}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="text-[length:var(--text-label)] font-extrabold text-muted mb-1.5">{t('reuse.title')}</div>
+              <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                {reuseSources.map((src) => (
+                  <button
+                    key={src.id}
+                    type="button"
+                    onClick={() => applyReuse(src.title, src.input)}
+                    className="shrink-0 max-w-[220px] min-h-[56px] text-left px-3 py-1.5 rounded-[4px] border border-border-strong bg-surface hover:bg-brand-tint hover:border-[var(--brand-border)] transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span className={`shrink-0 font-mono text-[length:var(--text-label)] font-bold px-1 rounded-[2px] leading-5 ${src.kind === 'machine' ? 'bg-ink text-on-brand' : 'bg-surface-sunken text-muted border border-border'}`}>
+                        {t(src.kind === 'machine' ? 'reuse.tag_machine' : 'reuse.tag_recent')}
+                      </span>
+                      <span className="truncate text-[length:var(--text-body)] font-extrabold text-ink">{src.title}</span>
+                    </span>
+                    <span className="block truncate text-[length:var(--text-label)] text-faint font-semibold mt-0.5">
+                      {[src.sub, t('reuse.filled_n').replace('{n}', String(src.filled))].filter(Boolean).join(' · ')}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       <div className={`space-y-4 ${!result ? 'pb-40 sm:pb-28' : ''}`}>
         {/* 입력 조건표 시트: 01 불량 · 02 수지 · 03 셋팅 · 더 입력하기 */}

@@ -3,7 +3,7 @@
 // 결과 화면 1층: 조건표 시트(2026-11-30 결과 화면 시각화). 글 대신 눈금자·공정 사이클·램프·세그먼트 막대로
 // 보여 준다. 데이터는 AI가 이미 돌려주는 필드만 쓴다(지시문·KB 변경 없음). 숫자를 못 읽는 항목은 글 카드로 둔다.
 
-import { useState, useContext, createContext, type ReactNode } from 'react';
+import { useState, useContext, createContext, type ReactNode, type Ref } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { buildGauge, gaugePos, fmtNum, causeLevel, shortCause, type Gauge } from '@/lib/resultVisual';
 
@@ -244,7 +244,7 @@ function CauseRow({ cause }: { cause: SheetCause }) {
 
 export default function ResultSheet({
   defectMain, defectSub, severity, round, tier, resinType, summary, defectPhase,
-  processWindow, pwLabels, causes, actions, onRecord, forceOpen = false,
+  processWindow, pwLabels, causes, actions, onRecord, forceOpen = false, sheetRef,
 }: {
   defectMain: string;
   defectSub: string | null;
@@ -260,6 +260,8 @@ export default function ResultSheet({
   actions: SheetRec[];
   onRecord?: (status: 'solved' | 'partial' | 'unsolved') => void;
   forceOpen?: boolean;
+  /** 이미지 공유 캡처 대상(시트 전체). 04 결과 기록은 data-share-skip으로 빠진다. */
+  sheetRef?: Ref<HTMLDivElement>;
 }) {
   const { t } = useLocale();
   const sortedCauses = [...causes].sort((a, b) => a.rank - b.rank).slice(0, 4);
@@ -279,7 +281,7 @@ export default function ResultSheet({
 
   return (
     <ForceOpen.Provider value={forceOpen}>
-    <div className="bg-surface border border-border-strong rounded-[6px] overflow-hidden">
+    <div ref={sheetRef} className="bg-surface border border-border-strong rounded-[6px] overflow-hidden">
       {/* 판정 */}
       <div data-pdf-block className="p-3.5 pb-4">
         {meta.length > 0 && (
@@ -372,7 +374,7 @@ export default function ResultSheet({
 
       {/* 04 결과 기록 — 기존 기록 폼을 해당 상태로 연다 */}
       {onRecord && (
-        <div className="border-t border-border-strong p-3.5 pb-4">
+        <div data-share-skip className="border-t border-border-strong p-3.5 pb-4">
           <SecHead no={no()} title={t('sheet.s4')} />
           <p className="text-[length:var(--text-subhead)] font-extrabold text-ink mb-3">{t('sheet.s4_q')}</p>
           <div className="grid grid-cols-3 border-2 border-ink rounded-[4px] overflow-hidden">

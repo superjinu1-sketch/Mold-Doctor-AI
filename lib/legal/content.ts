@@ -1,4 +1,4 @@
-export const PRIVACY_UPDATED = '2026-10-28';
+export const PRIVACY_UPDATED = '2026-11-30';
 export const TERMS_UPDATED = '2026-10-28';
 
 export const PRIVACY_MD = `# 개인정보처리방침
@@ -11,6 +11,7 @@ Mold Doctor AI(이하 "회사")는 개인정보 보호법 등 관계 법령을 �
 - Apple 로그인: 이메일 주소(이용자가 선택한 경우 Apple이 제공하는 가려진 이메일), Apple 계정 식별자
 - 서비스 이용 중 입력: 불량 사진·금형 도면, 사출 세팅값, 수지·금형·제품 정보, 진단 결과·해결 메모, 후속 질문
 - 자동 생성: 회원 고유 ID, 크레딧 잔액·거래내역, 인프라 서버 로그(접속 IP·요청정보 일시 기록)
+- 가입 경로: 회원님이 들어온 링크에 붙은 경로 표시(예: ref=blog)가 있으면 가입 시 1회 계정 정보에 기록합니다. 어느 채널로 가입했는지 집계하는 용도이며, 외부 트래킹 도구로 보내지 않습니다.
 - 인앱 결제: 스토어 거래 식별자, 구매 상품, 구매 시각. 카드번호 등 결제수단 정보는 Apple·Google이 직접 처리하며 회사는 받지 않습니다.
 - 오류·크래시 로그: 앱 오류 발생 시 오류 내용·발생 시각, 기기·브라우저 정보 (서비스 안정성 확보 목적)
 - 회사는 광고·행태분석 트래킹 도구를 사용하지 않습니다. 서비스 안정성을 위한 오류 추적 도구(Sentry)만 사용하며, 사진·이메일 등 개인식별정보는 오류 로그 전송 전에 제거합니다.
@@ -134,6 +135,7 @@ Mold Doctor AI ("the Company") complies with the Personal Information Protection
 - Apple sign-in: email address (or the private relay email provided by Apple, if you choose it), Apple account identifier
 - Entered during service use: defect photos and mold drawings, injection settings, resin/mold/product information, diagnosis results and resolution notes, follow-up questions
 - Automatically generated: member unique ID, credit balance and transaction history, infrastructure server logs (access IP and request information recorded temporarily)
+- Signup source: if the link you arrived from carries a source tag (e.g. ref=blog), it is recorded once on your account at sign-up. It is used only to count which channels people sign up from and is not sent to any external tracking tool.
 - In-app purchases: store transaction identifier, product purchased, and time of purchase. Payment details such as card numbers are handled directly by Apple and Google; the Company does not receive them.
 - Error/crash logs: when an app error occurs, the error details and time of occurrence, and device/browser information (for service stability)
 - The Company does not use advertising or behavioral-analytics tracking tools. Only an error-tracking tool (Sentry) is used for service stability, and personally identifiable information such as photos and email addresses is removed before error logs are transmitted.

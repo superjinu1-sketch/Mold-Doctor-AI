@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { REUSE_SS_KEY, inputFromRecord } from '@/lib/reuseInputs';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReportModal } from '@/components/ResolutionReport';
@@ -84,6 +85,16 @@ export default function HistoryList({ records }: { records: HistoryRecord[] }) {
   const handleRestore = (record: HistoryRecord) => {
     try {
       sessionStorage.setItem('molddoctor_restore', JSON.stringify(record));
+    } catch { /* ignore */ }
+    router.push('/diagnose');
+  };
+
+  // 2b: 결과는 열지 않고 수지·셋팅·금형/제품만 채운 새 입력 폼으로 간다(새 사진·불량만 고르면 됨).
+  const handleReuse = (record: HistoryRecord) => {
+    const input = inputFromRecord(record);
+    if (!input) return;
+    try {
+      sessionStorage.setItem(REUSE_SS_KEY, JSON.stringify({ title: (input.resinType || '').replace(/\s*\(.*\)\s*$/, ''), input }));
     } catch { /* ignore */ }
     router.push('/diagnose');
   };
@@ -280,6 +291,15 @@ export default function HistoryList({ records }: { records: HistoryRecord[] }) {
                 </div>
               )}
 
+              {inputFromRecord(r) && (
+                <button
+                  type="button"
+                  onClick={() => handleReuse(r)}
+                  className="w-full mb-2 min-h-[var(--touch-cta)] rounded-[var(--radius-cta)] border-2 border-ink bg-surface text-ink font-extrabold text-body hover:bg-surface-sunken transition-colors"
+                >
+                  {t('reuse.history_cta')} ›
+                </button>
+              )}
               <div className="flex gap-2">
                 <button
                   type="button"

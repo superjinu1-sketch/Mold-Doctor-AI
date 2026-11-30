@@ -11,6 +11,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import SaveAsWorkStandardModal from '@/components/SaveAsWorkStandardModal';
 import ResultSheet from '@/components/ResultSheet';
 import { canSaveAsWorkStandard } from '@/lib/diagnoseToLedger';
+import { canShareImage, shareElementAsImage } from '@/lib/shareImage';
+import { isNativeApp } from '@/lib/platform';
 import { TEMP_FIELDS, MOLD_TEMP_FIELDS, MACHINE_PARAM_FIELDS, ADV_FIELD_GROUPS, type SettingField } from '@/lib/machineSettingsFields';
 
 // 조치 후 조건 확인 폼이 다루는 세팅 항목(조치 전 입력 폼과 같은 키·같은 라벨).
@@ -213,6 +215,23 @@ function ChatSection({
   const badgeText = freeRemaining > 0
     ? t('chat.free_remaining').replace('%d', String(freeRemaining))
     : t('chat.block_remaining').replace('%d', String(blockRemaining));
+  // 결과 화면을 짧게: 대화가 없으면 "질문하기" 한 줄 버튼만, 누르면 채팅을 연다.
+  const [open, setOpen] = useState(chatMessages.length > 0);
+  if (!open && chatMessages.length === 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="w-full flex items-center justify-between gap-3 bg-surface rounded-[var(--radius-card-lg)] border border-border px-4 sm:px-6 min-h-[var(--touch-cta)] text-left hover:bg-surface-sunken transition-colors"
+      >
+        <span className="flex items-center gap-2 font-bold text-ink text-body">
+          <IconMessage size={18} />
+          {t('chat.open_cta')}
+        </span>
+        <span className="text-[length:var(--text-label)] text-faint shrink-0">{badgeText} ›</span>
+      </button>
+    );
+  }
   return (
     <div className="bg-surface rounded-[var(--radius-card-lg)] border border-border overflow-hidden">
       <div className="px-4 sm:px-6 pt-5 pb-3 border-b border-border">
@@ -387,6 +406,30 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
   });
   const afterPhotoRef = useRef<HTMLInputElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null); // 이미지 공유 캡처 대상
+  const [shareOk, setShareOk] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareMsg, setShareMsg] = useState('');
+  useEffect(() => { setShareOk(canShareImage(isNativeApp())); }, []);
+  const handleShareImage = async () => {
+    if (!sheetRef.current || sharing) return;
+    setSharing(true);
+    setShareMsg('');
+    try {
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+      const r = await shareElementAsImage(sheetRef.current, {
+        filename: `molddoctor-${stamp}.png`,
+        title: t('share.title'),
+        footer: t('share.footer'),
+      });
+      if (r === 'downloaded') setShareMsg(t('share.saved'));
+    } catch {
+      setShareMsg(t('share.failed'));
+    } finally {
+      setSharing(false);
+    }
+  };
   const resolveFormRef = useRef<HTMLDivElement>(null); // A3 가이드 2번 → 해결 기록 폼으로 스크롤
 
   useEffect(() => {
@@ -713,9 +756,24 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
         actions={topActions}
         onRecord={result.is_demo ? undefined : openRecord}
         forceOpen={pdfExporting}
+        sheetRef={sheetRef}
       />
-      <div className="flex items-start gap-3">
-        <p className="flex-1 text-faint text-[length:var(--text-label)] leading-relaxed max-w-[68ch] pt-1">{t('result.ai_guide_disclaimer')}</p>
+      <div className="flex flex-wrap items-start gap-2">
+        <p className="basis-full sm:basis-auto sm:flex-1 text-faint text-[length:var(--text-label)] leading-relaxed max-w-[68ch] pt-1">{t('result.ai_guide_disclaimer')}</p>
+        {shareOk && (
+          <button
+            type="button"
+            onClick={handleShareImage}
+            disabled={sharing}
+            aria-busy={sharing}
+            className="shrink-0 flex items-center gap-1.5 border border-border-strong bg-surface text-ink hover:bg-surface-sunken disabled:opacity-60 px-3 rounded-[4px] text-[length:var(--text-body)] font-bold transition-colors min-h-[var(--touch-min)]"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13" />
+            </svg>
+            {sharing ? t('share.working') : t('share.image_btn')}
+          </button>
+        )}
         <button
           type="button"
           onClick={onSavePDF}
@@ -727,6 +785,7 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
           {t('summary.pdf_btn')}
         </button>
       </div>
+      {shareMsg && <p role="status" className="-mt-2 text-[length:var(--text-label)] text-muted">{shareMsg}</p>}
 
       {/* 분석한 불량 사진 (신선=업로드 / 복원=beforePhoto 1장). 값 없으면 미표시 */}
       {defectPhotos.length > 0 && (

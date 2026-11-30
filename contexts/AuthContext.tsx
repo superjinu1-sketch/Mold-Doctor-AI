@@ -11,6 +11,7 @@ import { consumeAuthReturn } from '@/lib/authReturn';
 import { isNativeApp, AUTH_DEEPLINK } from '@/lib/platform';
 import { configurePurchases, logOutPurchases } from '@/lib/purchases';
 import { logBreadcrumb } from '@/lib/observability/client';
+import { captureSignupRef, syncSignupRef } from '@/lib/signupRef';
 
 // iOS App.getLaunchUrl()은 location.replace('/') 리로드 후에도 최초 콜드 런치 URL을 그대로
 // 반환한다(실측 확인, ios-auth-deeplink-loop-v1) — 앱 프로세스는 살아있고 WKWebView만 재탐색되기
@@ -51,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [credits, setCredits] = useState<number | null>(null);
 
   useEffect(() => {
+    captureSignupRef(); // ?ref= 가입 경로 first-touch 저장(제3자 트래커 없음)
     // Read existing session on mount
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
@@ -155,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 첫 로그인 1회: localStorage 진단 히스토리 → 서버 이관 (flag/idempotent, 실패 무시)
       void migrateLocalHistory(user.id);
       void configurePurchases(user.id); // 네이티브+키 없으면 no-op
+      void syncSignupRef(user).catch(() => {}); // 새 가입자면 metadata.ref 1회 기록
     } else {
       setCredits(null);
       void logOutPurchases();
