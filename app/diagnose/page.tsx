@@ -207,22 +207,24 @@ const PENDING_SUBMIT_KEY = 'molddoctor_pending_submit';
 const PENDING_SUBMIT_TTL_MS = 10 * 60 * 1000;
 
 // 섹션 끝 "다음 단계" 버튼 — 아코디언이 스스로 넘어가지 않아 다음 섹션을 찾아 여는 단계가 막혔다(2026-11-30 실사용 점검).
-function NextStepButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="mt-5 w-full min-h-[var(--touch-cta)] rounded-xl border border-[var(--brand-border)] bg-brand-tint text-brand-ink font-bold text-body hover:bg-surface transition-colors"
-    >
-      {label} →
-    </button>
-  );
-}
-
 // 폼 섹션 아코디언 (표현 전용). 한 번에 하나 펼침 + 완료 시 ✓.
-function FormSection({ step, title, open, complete, optional = false, onToggle, children }: {
-  step: number; title: string; open: boolean; complete: boolean; optional?: boolean; onToggle: () => void; children: ReactNode;
+function FormSection({ step, title, open, complete, optional = false, fixed = false, onToggle, children }: {
+  step: number; title: string; open: boolean; complete: boolean; optional?: boolean; fixed?: boolean; onToggle: () => void; children: ReactNode;
 }) {
+  // fixed: 접지 않는 카드(2026-11-30 한 화면 폼). 머리는 단계 번호·완료 표시만 하고 내용은 항상 보인다.
+  if (fixed) {
+    return (
+      <section id={`form-step-${step}`} className="bg-surface rounded-[var(--radius-card-lg)] border border-border scroll-mt-20">
+        <div className="flex items-center gap-3 px-4 sm:px-6 pt-4 pb-3">
+          <span className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[length:var(--text-label)] font-bold tabular-nums ${complete ? 'bg-ok text-on-brand' : optional ? 'bg-surface-sunken text-muted' : 'bg-brand text-on-brand'}`}>
+            {complete ? '✓' : step}
+          </span>
+          <h2 className="text-[length:var(--text-subhead)] font-bold text-ink flex-1 min-w-0">{title}</h2>
+        </div>
+        <div className="px-4 sm:px-6 pb-5">{children}</div>
+      </section>
+    );
+  }
   return (
     <section id={`form-step-${step}`} className="bg-surface rounded-[var(--radius-card-lg)] border border-border overflow-hidden scroll-mt-20">
       <button
@@ -283,12 +285,31 @@ function DiagnoseContent() {
   const [manualResinOpen, setManualResinOpen] = useState(false);
   const [defectGridOpen, setDefectGridOpen] = useState(false);
   const [openSection, setOpenSection] = useState<number | null>(1);
+  // 한 화면 폼(2026-11-30): 수지 전체 목록·그레이드 칸·"더 입력하기"는 접어 둔다.
+  const [resinListOpen, setResinListOpen] = useState(false);
+  const [resinMoreOpen, setResinMoreOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [recentResins, setRecentResins] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const hist = JSON.parse(localStorage.getItem('diagnoseHistory') || '[]') as { beforeResin?: string; is_demo?: boolean }[];
+      const known = new Set(RESIN_OPTIONS.flatMap((g) => g.options));
+      const seen: string[] = [];
+      for (const h of hist) {
+        const r = h?.beforeResin;
+        if (!h?.is_demo && r && known.has(r) && r !== '기타 (직접 입력)' && !seen.includes(r)) seen.push(r);
+        if (seen.length >= 3) break;
+      }
+      setRecentResins(seen);
+    } catch { /* ignore */ }
+  }, []);
   const [authOpen, setAuthOpen] = useState(false);
   // 이 화면에서 로그인 창을 열 때는 항상 복귀 경로를 함께 기억한다(로그인 후 홈이 아닌 이 화면으로).
   const openLogin = () => { setAuthReturn('/diagnose'); setAuthOpen(true); };
   // 섹션을 열고 그 섹션 머리로 스크롤(다음 단계 버튼·필수 항목 안내 공용).
   const goToSection = (n: number) => {
     setOpenSection(n);
+    if (n === 4) setMoreOpen(true);
     setTimeout(() => document.getElementById(`form-step-${n}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   // 온도 입력 단위(°C/°F). 서버가 °F를 °C로 환산해 분석한다. 미국 사용자용(페르소나 평가 2026-10-20 Mike).
@@ -423,6 +444,21 @@ function DiagnoseContent() {
     { key: 'moldTempFixed', label: t('step3.fixed') },
     { key: 'moldTempMoving', label: t('step3.moving') },
   ];
+
+  // 한 화면 폼의 핵심 셋팅 8칸. 서버 점검(사출압·보압 비율, 쿠션)과 KB가 가장 자주 쓰는 값 위주.
+  // 나머지(실린더 존·가동측·계량·배압·회전수·형체력 등)는 "더 입력하기"에 그대로 있다.
+  const KEY_SETTING_KEYS = ['nozzleTemp', 'moldTempFixed', 'injPressure1', 'holdPressure', 'injSpeed1', 'holdTime', 'coolTime', 'cushion'];
+  const tempPh = tempUnit === 'F' ? '℉' : '℃';
+  const keyFields = KEY_SETTING_KEYS.map((key) => {
+    if (key === 'nozzleTemp') return { key, label: `${t('form.key_nozzle')} (${tempPh})`, placeholder: tempPh };
+    if (key === 'moldTempFixed') return { key, label: `${t('form.key_mold')} (${tempPh})`, placeholder: tempPh };
+    const m = machineParams.find((f) => f.key === key)!;
+    return { key, label: m.label, placeholder: m.placeholder };
+  });
+  const COMMON_RESINS = ['PP', 'ABS', 'PC', 'PA66', 'PA6', 'POM(아세탈)', 'PBT', 'PC/ABS'];
+  const resinChips = Array.from(new Set([...recentResins, ...COMMON_RESINS])).slice(0, 8);
+  const resinLabel = (opt: string) => (opt === '기타 (직접 입력)' ? t('resin.custom_option') : locale === 'en' ? (RESIN_OPTION_EN_LABEL[opt] ?? opt) : opt);
+  const showResinList = resinListOpen || (!!resinType && !resinChips.includes(resinType));
 
   const fillerOptions: [string, string][] = [
     ['없음', 'filler.none'],
@@ -1217,7 +1253,8 @@ function DiagnoseContent() {
       }
 
       setDiagnosisId(clientId);
-      try {
+      // 예시(데모) 결과는 기록에 넣지 않는다. 넣으면 다음 방문에 "지난 추정 결과는?" 카드가 예시를 묻는다.
+      if (!isDemo) try {
         const raw = typeof window !== 'undefined' ? localStorage.getItem('diagnoseHistory') : null;
         const history = JSON.parse(raw || '[]');
         // 썸네일을 저장 전에 생성해 record에 포함 → 로컬·클라우드 저장이 사진과 원자적.
@@ -1466,6 +1503,12 @@ function DiagnoseContent() {
   const inputCls = "ui-input";
   const labelCls = "ui-label";
   const selectCls = "ui-input ui-select";
+  // "더 입력하기" 안에 들어간 값 개수(접혀 있어도 입력값이 있다는 걸 보여 준다).
+  const moreCount =
+    Object.entries(settings).filter(([k, v]) => k !== 'pressureUnit' && !KEY_SETTING_KEYS.includes(k) && String(v ?? '').trim() !== '').length
+    + Object.values(advSettings).filter((v) => { const x = String(v ?? '').trim(); return x !== '' && x !== '없음'; }).length
+    + [moldType, gateType, cavities, runnerType, weight, wallThicknessMin, wallThicknessMax, productNotes].filter((v) => String(v ?? '').trim() !== '').length
+    + moldDrawings.length;
   const settingInputCls = (key: string) => extractedFields.has(key)
     ? "w-full bg-brand-tint border border-[var(--brand-border)] rounded-lg px-3 py-3 text-base text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-brand focus:border-[var(--brand-border)] min-h-[var(--touch-min)]"
     : "w-full bg-surface-sunken border border-border rounded-lg px-3 py-3 text-base text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-brand focus:border-[var(--brand-border)] min-h-[var(--touch-min)]";
@@ -1518,7 +1561,7 @@ function DiagnoseContent() {
 
       <div className={`space-y-4 ${!result ? 'pb-28' : ''}`}>
         {/* STEP 1: Defect Info */}
-        <FormSection step={1} title={t('step1.title')} open={openSection === 1}
+        <FormSection step={1} title={t('step1.title')} open={openSection === 1} fixed
           complete={!!(defectType || customDefect || defectDescription || images.length)}
           onToggle={() => setOpenSection(s => (s === 1 ? null : 1))}>
 
@@ -1694,36 +1737,58 @@ function DiagnoseContent() {
               <p role="alert" className="mt-2 text-[length:var(--text-body)] text-danger">{t('err.defect_required')}</p>
             )}
           </div>
-          <NextStepButton label={t('form.next_resin')} onClick={() => goToSection(2)} />
         </FormSection>
 
         {/* STEP 2: Resin Info */}
-        <FormSection step={2} title={t('step2.title')} open={openSection === 2}
+        <FormSection step={2} title={t('step2.title')} open={openSection === 2} fixed
           complete={!!(resinType || customResin)}
           onToggle={() => setOpenSection(s => (s === 2 ? null : 2))}>
           {/* 필수 수지 선택: 항상 보이게(예전엔 "그레이드명이 없나요?" 링크 뒤에 숨어 있었다, 페르소나 평가 2026-10-20 김 반장) */}
           <div className="mb-4">
             <label className={labelCls}>{t('step2.resin_label')} <span className="text-danger">*</span></label>
-            <select
-              className={selectCls}
-              value={resinType}
-              onChange={(e) => setResinType(e.target.value)}
-            >
-              <option value="">{t('step2.resin_placeholder')}</option>
-              {RESIN_OPTIONS.map(group => (
-                <optgroup key={group.group} label={t(group.groupKey)}>
-                  {group.options.map(opt => (
-                    <option key={opt} value={opt}>
-                      {opt === '기타 (직접 입력)'
-                        ? t('resin.custom_option')
-                        : locale === 'en'
-                          ? (RESIN_OPTION_EN_LABEL[opt] ?? opt)
-                          : opt}
-                    </option>
-                  ))}
-                </optgroup>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {resinChips.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={resinType === r}
+                  onClick={() => { setResinType(r); setResinListOpen(false); }}
+                  className={`min-h-[var(--touch-min)] px-3.5 rounded-lg border text-[length:var(--text-body)] font-semibold transition-colors ${resinType === r ? 'bg-brand text-on-brand border-brand' : 'bg-surface-sunken text-ink border-border hover:border-[var(--brand-border)]'}`}
+                >
+                  {resinLabel(r)}
+                </button>
               ))}
-            </select>
+              <button
+                type="button"
+                aria-expanded={showResinList}
+                onClick={() => setResinListOpen((o) => !o)}
+                className="min-h-[var(--touch-min)] px-3.5 rounded-lg border border-dashed border-border-strong text-brand-ink text-[length:var(--text-body)] font-semibold"
+              >
+                {t('form.resin_more')} {showResinList ? '▴' : '▾'}
+              </button>
+            </div>
+            {showResinList && (
+              <select
+                className={selectCls}
+                value={resinType}
+                onChange={(e) => setResinType(e.target.value)}
+              >
+                <option value="">{t('step2.resin_placeholder')}</option>
+                {RESIN_OPTIONS.map(group => (
+                  <optgroup key={group.group} label={t(group.groupKey)}>
+                    {group.options.map(opt => (
+                      <option key={opt} value={opt}>
+                        {opt === '기타 (직접 입력)'
+                          ? t('resin.custom_option')
+                          : locale === 'en'
+                            ? (RESIN_OPTION_EN_LABEL[opt] ?? opt)
+                            : opt}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            )}
             {resinType === '기타 (직접 입력)' && (
               <input type="text" className={`${inputCls} mt-2`} placeholder={t('step2.resin_custom')} value={customResin} onChange={(e) => setCustomResin(e.target.value)} />
             )}
@@ -1731,6 +1796,16 @@ function DiagnoseContent() {
               <p role="alert" className="mt-2 text-[length:var(--text-body)] text-danger">{t('err.resin_required')}</p>
             )}
           </div>
+          <button
+            type="button"
+            aria-expanded={resinMoreOpen || !!resinGrade.trim() || manualResinOpen}
+            onClick={() => setResinMoreOpen((o) => !o)}
+            className="w-full text-left min-h-[var(--touch-min)] flex items-center gap-1 text-[length:var(--text-body)] font-semibold text-brand-ink"
+          >
+            {t('form.resin_detail_toggle')} {(resinMoreOpen || !!resinGrade.trim() || manualResinOpen) ? '▴' : '▾'}
+          </button>
+          {(resinMoreOpen || !!resinGrade.trim() || manualResinOpen) && (
+            <div className="mt-2">
           {/* 포대 라벨 사진 자동 입력 */}
           <button
             type="button"
@@ -1825,11 +1900,12 @@ function DiagnoseContent() {
               </div>
             </div>
           )}
-          <NextStepButton label={t('form.next_settings')} onClick={() => goToSection(3)} />
+            </div>
+          )}
         </FormSection>
 
         {/* STEP 3: Machine Settings */}
-        <FormSection step={3} title={t('step3.title')} open={openSection === 3}
+        <FormSection step={3} title={t('step3.title')} open={openSection === 3} fixed
           complete={!!(settings.nozzleTemp || settings.zone1Temp || settings.injPressure1 || settings.holdPressure || settings.injSpeed1)}
           onToggle={() => setOpenSection(s => (s === 3 ? null : 3))}>
 
@@ -1898,7 +1974,44 @@ function DiagnoseContent() {
               <p className="mt-1.5 text-xs text-brand-ink/60 text-center">{t('step3.extracted_hint')}</p>
             )}
           </div>
-          <div className="space-y-5">
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-faint text-sm">{t('step3.temp_unit')}</span>
+              {(['C', 'F'] as const).map(u => (
+                <button key={u} type="button"
+                  onClick={() => setTempUnit(u)}
+                  className={`min-h-[44px] px-4 rounded-lg border text-sm font-bold transition-colors ${
+                    tempUnit === u
+                      ? 'bg-brand-tint text-brand-ink border-[var(--brand-border)]'
+                      : 'bg-surface text-muted border-border hover:border-border-strong'}`}>
+                  {u === 'C' ? '℃' : '℉'}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-faint text-sm">{t('step3.pressure_unit')}</span>
+              {(['bar', 'MPa', 'kgf/cm2', 'psi'] as const).map(u => (
+                <button key={u} type="button"
+                  onClick={() => { setSettings(prev => ({ ...prev, pressureUnit: u })); try { localStorage.setItem('molddoctor_pressure_unit', u); } catch { /* ignore */ } }}
+                  className={`min-h-[44px] px-4 rounded-lg border text-sm font-bold transition-colors ${
+                    settings.pressureUnit === u
+                      ? 'bg-brand-tint text-brand-ink border-[var(--brand-border)]'
+                      : 'bg-surface text-muted border-border hover:border-border-strong'}`}>
+                  {u === 'kgf/cm2' ? 'kgf/cm²' : u}
+                </button>
+              ))}
+            </div>
+            <div>
+              <label className={labelCls}>{t('form.key_label')}</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {keyFields.map(({ key, label, placeholder }) => (
+                  <div key={key}>
+                    <div className={`text-[length:var(--text-label)] mb-1 ${extractedFields.has(key) ? 'text-brand-ink font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
+                    <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={placeholder} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
+                  </div>
+                ))}
+              </div>
+            </div>
             {/* 용어 풀이: 칸마다 아이콘을 달면 모바일에서 복잡해져 한 곳에 접어 둔다(페르소나 평가 박 사원). */}
             <details className="rounded-xl border border-border bg-surface-sunken">
               <summary className="cursor-pointer list-none min-h-[var(--touch-min)] px-4 flex items-center text-[length:var(--text-body)] font-semibold text-brand-ink">
@@ -1913,347 +2026,339 @@ function DiagnoseContent() {
                 ))}
               </dl>
             </details>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-faint text-sm">{t('step3.temp_unit')}</span>
-              {(['C', 'F'] as const).map(u => (
-                <button key={u} type="button"
-                  onClick={() => setTempUnit(u)}
-                  className={`min-h-[44px] px-4 rounded-lg border text-sm font-bold transition-colors ${
-                    tempUnit === u
-                      ? 'bg-brand-tint text-brand-ink border-[var(--brand-border)]'
-                      : 'bg-surface text-muted border-border hover:border-border-strong'}`}>
-                  {u === 'C' ? '℃' : '℉'}
-                </button>
-              ))}
-            </div>
-            <div>
-              <label className={labelCls}>{t('step3.temp_label').replace(/[(（]\s*(℃|°C)\s*[)）]/, `(${tempUnit === 'F' ? '℉' : '℃'})`)}</label>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {tempZones.map(({ key, label }) => (
-                  <div key={key}>
-                    <div className={`text-xs mb-1 text-center ${extractedFields.has(key) ? 'text-brand-ink/70 font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
-                    <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className={labelCls}>{t('step3.mold_temp').replace(/[(（]\s*(℃|°C)\s*[)）]/, `(${tempUnit === 'F' ? '℉' : '℃'})`)}</label>
-              <div className="grid grid-cols-2 gap-2">
-                {moldTempFields.map(({ key, label }) => (
-                  <div key={key}>
-                    <div className={`text-xs mb-1 ${extractedFields.has(key) ? 'text-brand-ink/70 font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
-                    <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="text-faint text-sm">{t('step3.pressure_unit')}</span>
-              {(['bar', 'MPa', 'kgf/cm2', 'psi'] as const).map(u => (
-                <button key={u} type="button"
-                  onClick={() => { setSettings(prev => ({ ...prev, pressureUnit: u })); try { localStorage.setItem('molddoctor_pressure_unit', u); } catch { /* ignore */ } }}
-                  className={`min-h-[44px] px-4 rounded-lg border text-sm font-bold transition-colors ${
-                    settings.pressureUnit === u
-                      ? 'bg-brand-tint text-brand-ink border-[var(--brand-border)]'
-                      : 'bg-surface text-muted border-border hover:border-border-strong'}`}>
-                  {u === 'kgf/cm2' ? 'kgf/cm²' : u}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {machineParams.map(({ key, label, placeholder }) => (
-                <div key={key}>
-                  <div className={`text-xs mb-1 ${extractedFields.has(key) ? 'text-brand-ink/70 font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
-                  <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={placeholder} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
-                </div>
-              ))}
-            </div>
           </div>
+        </FormSection>
 
-          {/* Advanced Settings Toggle */}
-          <div className="mt-5">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="w-full bg-surface-sunken border border-border rounded-xl px-4 py-3 min-h-[var(--touch-min)] flex items-center justify-between hover:bg-surface-sunken transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <svg className="w-5 h-5 text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                </svg>
-                <div className="text-left">
-                  <div className="text-base font-semibold text-ink">{showAdvanced ? t('adv.toggle_collapse') : t('adv.toggle_expand')}</div>
-                  <div className="text-[length:var(--text-label)] text-muted">{t('adv.toggle_hint')}</div>
-                </div>
-              </div>
-              <svg className={`w-4 h-4 transition-transform shrink-0 text-muted ${showAdvanced ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-
-            {showAdvanced && (
-              <div className="mt-4 space-y-5 border-t border-border pt-5">
-
-                {/* V/P & Decomp */}
+        {/* 더 입력하기(선택): 실린더 존·가동측·기타 셋팅·고급·금형/제품. 예전 4단계 카드를 흡수. */}
+        <section id="form-step-4" className="bg-surface rounded-[var(--radius-card-lg)] border border-border scroll-mt-20">
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((o) => !o)}
+            className="w-full flex items-center gap-3 px-4 sm:px-6 py-4 min-h-[var(--touch-cta)] text-left hover:bg-surface-sunken transition-colors rounded-[var(--radius-card-lg)]"
+          >
+            <span className="flex-1 min-w-0">
+              <span className="block text-[length:var(--text-subhead)] font-bold text-ink">
+                {t('form.more_toggle')}
+                {moreCount > 0 && <span className="ml-2 text-[length:var(--text-label)] font-bold text-ok align-middle">{t('form.more_count').replace('{n}', String(moreCount))}</span>}
+              </span>
+              <span className="block text-[length:var(--text-label)] text-faint mt-0.5">{t('form.more_hint')}</span>
+            </span>
+            <span className="text-faint shrink-0 text-base">{moreOpen ? '▲' : '▼'}</span>
+          </button>
+          {moreOpen && (
+            <div className="px-4 sm:px-6 pb-6 space-y-5">
                 <div>
-                  <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.vp_section')}</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {[
-                      { key: 'vpTransferPos', label: t('adv.vp_pos'), placeholder: 'mm' },
-                      { key: 'vpTransferPressure', label: t('adv.vp_pressure'), placeholder: settings.pressureUnit || 'MPa' },
-                      { key: 'preInjectDecompDist', label: t('adv.decomp_pre'), placeholder: 'mm' },
-                      { key: 'preInjectDecompSpeed', label: t('adv.decomp_pre_speed'), placeholder: 'mm/s' },
-                      { key: 'postMeterDecompDist', label: t('adv.decomp_post'), placeholder: 'mm' },
-                    ].map(({ key, label, placeholder }) => (
+                  <label className={labelCls}>{t('step3.temp_label').replace(/[(（]\s*(℃|°C)\s*[)）]/, `(${tempUnit === 'F' ? '℉' : '℃'})`)}</label>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {tempZones.filter((z) => !KEY_SETTING_KEYS.includes(z.key)).map(({ key, label }) => (
                       <div key={key}>
-                        <div className="text-[length:var(--text-label)] text-faint mb-1">{label}</div>
-                        <input type="text" inputMode="decimal" className={inputCls} placeholder={placeholder} value={advSettings[key as keyof typeof advSettings]} onChange={(e) => setAdvSetting(key, e.target.value)} />
+                        <div className={`text-xs mb-1 text-center ${extractedFields.has(key) ? 'text-brand-ink/70 font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
+                        <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
                       </div>
                     ))}
                   </div>
                 </div>
-
-                {/* Actual measured values */}
                 <div>
-                  <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.actual_section')}</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {[
-                      { key: 'actualFillTime', label: t('adv.fill_time'), placeholder: 'sec' },
-                      { key: 'actualPeakPressure', label: t('adv.peak_pressure'), placeholder: settings.pressureUnit || 'MPa' },
-                      { key: 'actualCushion', label: t('adv.cushion'), placeholder: 'mm' },
-                      { key: 'actualCycleTime', label: t('adv.cycle_time'), placeholder: 'sec' },
-                      { key: 'actualPartWeight', label: t('adv.part_weight'), placeholder: 'g' },
-                    ].map(({ key, label, placeholder }) => (
+                  <label className={labelCls}>{t('step3.mold_temp').replace(/[(（]\s*(℃|°C)\s*[)）]/, `(${tempUnit === 'F' ? '℉' : '℃'})`)}</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {moldTempFields.filter((z) => !KEY_SETTING_KEYS.includes(z.key)).map(({ key, label }) => (
                       <div key={key}>
-                        <div className="text-[length:var(--text-label)] text-faint mb-1">{label}</div>
-                        <input type="text" inputMode="decimal" className={inputCls} placeholder={placeholder} value={advSettings[key as keyof typeof advSettings]} onChange={(e) => setAdvSetting(key, e.target.value)} />
+                        <div className={`text-xs mb-1 ${extractedFields.has(key) ? 'text-brand-ink/70 font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
+                        <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
                       </div>
                     ))}
                   </div>
                 </div>
-
-                {/* Drying */}
-                <div>
-                  <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.dry_section')}</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.dry_temp')}</div>
-                      <input type="text" inputMode="decimal" className={inputCls} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={advSettings.dryTemp} onChange={(e) => setAdvSetting('dryTemp', e.target.value)} />
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {machineParams.filter((z) => !KEY_SETTING_KEYS.includes(z.key)).map(({ key, label, placeholder }) => (
+                    <div key={key}>
+                      <div className={`text-xs mb-1 ${extractedFields.has(key) ? 'text-brand-ink/70 font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
+                      <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={placeholder} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
                     </div>
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.dry_time')}</div>
-                      <input type="text" inputMode="decimal" className={inputCls} placeholder="hr" value={advSettings.dryTime} onChange={(e) => setAdvSetting('dryTime', e.target.value)} />
-                    </div>
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.dryer_type')}</div>
-                      <select className={selectCls} value={advSettings.dryerType} onChange={(e) => setAdvSetting('dryerType', e.target.value)}>
-                        <option value="없음">{t('adv.dryer_none')}</option>
-                        <option value="제습식">{t('adv.dryer_dehum')}</option>
-                        <option value="열풍식">{t('adv.dryer_hot')}</option>
-                      </select>
-                    </div>
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.moisture')}</div>
-                      <input type="text" inputMode="decimal" className={inputCls} placeholder="%" value={advSettings.moistureContent} onChange={(e) => setAdvSetting('moistureContent', e.target.value)} />
+                  ))}
+                </div>
+              {/* Advanced Settings Toggle */}
+              <div className="mt-5">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced(!showAdvanced)}
+                  className="w-full bg-surface-sunken border border-border rounded-xl px-4 py-3 min-h-[var(--touch-min)] flex items-center justify-between hover:bg-surface-sunken transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <svg className="w-5 h-5 text-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                    </svg>
+                    <div className="text-left">
+                      <div className="text-base font-semibold text-ink">{showAdvanced ? t('adv.toggle_collapse') : t('adv.toggle_expand')}</div>
+                      <div className="text-[length:var(--text-label)] text-muted">{t('adv.toggle_hint')}</div>
                     </div>
                   </div>
-                </div>
+                  <svg className={`w-4 h-4 transition-transform shrink-0 text-muted ${showAdvanced ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
 
-                {/* Hot runner (conditional) */}
-                {(moldType === '핫러너' || runnerType === '핫') && (
-                  <div>
-                    <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.hr_section')}</div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                      {[
-                        { key: 'hrManifoldTemp', label: t('adv.hr_manifold') },
-                        { key: 'hrNozzle1Temp', label: t('adv.hr_nozzle1') },
-                        { key: 'hrNozzle2Temp', label: t('adv.hr_nozzle2') },
-                        { key: 'hrNozzle3Temp', label: t('adv.hr_nozzle3') },
-                        { key: 'hrNozzle4Temp', label: t('adv.hr_nozzle4') },
-                      ].map(({ key, label }) => (
-                        <div key={key}>
-                          <div className="text-[length:var(--text-label)] text-faint mb-1">{label} ({tempUnit === 'F' ? '℉' : '℃'})</div>
-                          <input type="text" inputMode="decimal" className={inputCls} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={advSettings[key as keyof typeof advSettings]} onChange={(e) => setAdvSetting(key, e.target.value)} />
+                {showAdvanced && (
+                  <div className="mt-4 space-y-5 border-t border-border pt-5">
+
+                    {/* V/P & Decomp */}
+                    <div>
+                      <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.vp_section')}</div>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        {[
+                          { key: 'vpTransferPos', label: t('adv.vp_pos'), placeholder: 'mm' },
+                          { key: 'vpTransferPressure', label: t('adv.vp_pressure'), placeholder: settings.pressureUnit || 'MPa' },
+                          { key: 'preInjectDecompDist', label: t('adv.decomp_pre'), placeholder: 'mm' },
+                          { key: 'preInjectDecompSpeed', label: t('adv.decomp_pre_speed'), placeholder: 'mm/s' },
+                          { key: 'postMeterDecompDist', label: t('adv.decomp_post'), placeholder: 'mm' },
+                        ].map(({ key, label, placeholder }) => (
+                          <div key={key}>
+                            <div className="text-[length:var(--text-label)] text-faint mb-1">{label}</div>
+                            <input type="text" inputMode="decimal" className={inputCls} placeholder={placeholder} value={advSettings[key as keyof typeof advSettings]} onChange={(e) => setAdvSetting(key, e.target.value)} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Actual measured values */}
+                    <div>
+                      <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.actual_section')}</div>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        {[
+                          { key: 'actualFillTime', label: t('adv.fill_time'), placeholder: 'sec' },
+                          { key: 'actualPeakPressure', label: t('adv.peak_pressure'), placeholder: settings.pressureUnit || 'MPa' },
+                          { key: 'actualCushion', label: t('adv.cushion'), placeholder: 'mm' },
+                          { key: 'actualCycleTime', label: t('adv.cycle_time'), placeholder: 'sec' },
+                          { key: 'actualPartWeight', label: t('adv.part_weight'), placeholder: 'g' },
+                        ].map(({ key, label, placeholder }) => (
+                          <div key={key}>
+                            <div className="text-[length:var(--text-label)] text-faint mb-1">{label}</div>
+                            <input type="text" inputMode="decimal" className={inputCls} placeholder={placeholder} value={advSettings[key as keyof typeof advSettings]} onChange={(e) => setAdvSetting(key, e.target.value)} />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Drying */}
+                    <div>
+                      <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.dry_section')}</div>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.dry_temp')}</div>
+                          <input type="text" inputMode="decimal" className={inputCls} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={advSettings.dryTemp} onChange={(e) => setAdvSetting('dryTemp', e.target.value)} />
                         </div>
-                      ))}
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.dry_time')}</div>
+                          <input type="text" inputMode="decimal" className={inputCls} placeholder="hr" value={advSettings.dryTime} onChange={(e) => setAdvSetting('dryTime', e.target.value)} />
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.dryer_type')}</div>
+                          <select className={selectCls} value={advSettings.dryerType} onChange={(e) => setAdvSetting('dryerType', e.target.value)}>
+                            <option value="없음">{t('adv.dryer_none')}</option>
+                            <option value="제습식">{t('adv.dryer_dehum')}</option>
+                            <option value="열풍식">{t('adv.dryer_hot')}</option>
+                          </select>
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.moisture')}</div>
+                          <input type="text" inputMode="decimal" className={inputCls} placeholder="%" value={advSettings.moistureContent} onChange={(e) => setAdvSetting('moistureContent', e.target.value)} />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Hot runner (conditional) */}
+                    {(moldType === '핫러너' || runnerType === '핫') && (
                       <div>
-                        <div className="text-[length:var(--text-label)] text-faint mb-1">{t('adv.valve_gate')}</div>
-                        <select className={selectCls} value={advSettings.valveGate} onChange={(e) => setAdvSetting('valveGate', e.target.value)}>
-                          <option value="없음">{t('adv.valve_none')}</option>
-                          <option value="있음">{t('adv.valve_yes')}</option>
+                        <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.hr_section')}</div>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                          {[
+                            { key: 'hrManifoldTemp', label: t('adv.hr_manifold') },
+                            { key: 'hrNozzle1Temp', label: t('adv.hr_nozzle1') },
+                            { key: 'hrNozzle2Temp', label: t('adv.hr_nozzle2') },
+                            { key: 'hrNozzle3Temp', label: t('adv.hr_nozzle3') },
+                            { key: 'hrNozzle4Temp', label: t('adv.hr_nozzle4') },
+                          ].map(({ key, label }) => (
+                            <div key={key}>
+                              <div className="text-[length:var(--text-label)] text-faint mb-1">{label} ({tempUnit === 'F' ? '℉' : '℃'})</div>
+                              <input type="text" inputMode="decimal" className={inputCls} placeholder={tempUnit === 'F' ? '℉' : '℃'} value={advSettings[key as keyof typeof advSettings]} onChange={(e) => setAdvSetting(key, e.target.value)} />
+                            </div>
+                          ))}
+                          <div>
+                            <div className="text-[length:var(--text-label)] text-faint mb-1">{t('adv.valve_gate')}</div>
+                            <select className={selectCls} value={advSettings.valveGate} onChange={(e) => setAdvSetting('valveGate', e.target.value)}>
+                              <option value="없음">{t('adv.valve_none')}</option>
+                              <option value="있음">{t('adv.valve_yes')}</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Regrind & Color */}
+                    <div>
+                      <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.regrind_section')}</div>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.regrind_ratio')}</div>
+                          <input type="text" inputMode="decimal" className={inputCls} placeholder="%" value={advSettings.regrindRatio} onChange={(e) => setAdvSetting('regrindRatio', e.target.value)} />
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.color_type')}</div>
+                          <select className={selectCls} value={advSettings.colorType} onChange={(e) => setAdvSetting('colorType', e.target.value)}>
+                            <option value="없음">{t('adv.color_none')}</option>
+                            <option value="마스터배치">{t('adv.color_mb')}</option>
+                            <option value="액상컬러">{t('adv.color_liquid')}</option>
+                            <option value="분체컬러">{t('adv.color_powder')}</option>
+                          </select>
+                        </div>
+                        {advSettings.colorType !== '없음' && (
+                          <div>
+                            <div className="text-[length:var(--text-label)] text-faint mb-1">{t('adv.color_ratio')}</div>
+                            <input type="text" inputMode="decimal" className={inputCls} placeholder="%" value={advSettings.mbRatio} onChange={(e) => setAdvSetting('mbRatio', e.target.value)} />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Machine info */}
+                    <div>
+                      <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.machine_section')}</div>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div className="md:col-span-2">
+                          <div className="text-xs text-muted mb-1">{t('adv.machine_model')}</div>
+                          <input type="text" className={inputCls} placeholder={t('adv.machine_model_placeholder')} value={advSettings.machineModel} onChange={(e) => setAdvSetting('machineModel', e.target.value)} />
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.screw_dia')}</div>
+                          <input type="text" inputMode="decimal" className={inputCls} placeholder="mm" value={advSettings.screwDiameter} onChange={(e) => setAdvSetting('screwDiameter', e.target.value)} />
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.max_clamp')}</div>
+                          <input type="text" inputMode="decimal" className={inputCls} placeholder="ton" value={advSettings.maxClampForce} onChange={(e) => setAdvSetting('maxClampForce', e.target.value)} />
+                        </div>
+                        <div>
+                          <div className="text-xs text-muted mb-1">{t('adv.max_pressure')}</div>
+                          <input type="text" inputMode="decimal" className={inputCls} placeholder={settings.pressureUnit || 'MPa'} value={advSettings.maxInjPressure} onChange={(e) => setAdvSetting('maxInjPressure', e.target.value)} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelCls}>{t('adv.heating_method')} <span className="text-faint text-xs">({t('adv.optional')})</span></label>
+                        <select className={selectCls} value={advSettings.heatingMethod} onChange={(e) => setAdvSetting('heatingMethod', e.target.value)}>
+                          <option value="">{t('adv.heating_none')}</option>
+                          <option value="온수기">{t('adv.heating_water')}</option>
+                          <option value="온유기">{t('adv.heating_oil')}</option>
+                          <option value="카트리지">{t('adv.heating_cartridge')}</option>
                         </select>
                       </div>
                     </div>
+
                   </div>
                 )}
+              </div>
+              <div className="border-t border-border pt-5">
+                <h3 className="text-[length:var(--text-subhead)] font-bold text-ink mb-3">{t('step4.title')}</h3>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelCls}>{t('step4.mold_type')}</label>
+                    <select className={selectCls} value={moldType} onChange={(e) => setMoldType(e.target.value)}>
+                      <option value="">{t('step4.mold_type_default')}</option>
+                      <option value="2판">{t('step4.mold_2plate')}</option>
+                      <option value="3판">{t('step4.mold_3plate')}</option>
+                      <option value="핫러너">{t('step4.mold_hot')}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('step4.gate_type')}</label>
+                    <select className={selectCls} value={gateType} onChange={(e) => setGateType(e.target.value)}>
+                      <option value="">{t('step4.mold_type_default')}</option>
+                      <option value="사이드">{t('step4.gate_side')}</option>
+                      <option value="핀포인트">{t('step4.gate_pinpoint')}</option>
+                      <option value="서브마린">{t('step4.gate_submarine')}</option>
+                      <option value="다이렉트">{t('step4.gate_direct')}</option>
+                      <option value="밸브">{t('step4.gate_valve')}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('step4.cavities')}</label>
+                    <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.cavities_placeholder')} value={cavities} onChange={(e) => setCavities(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('step4.runner')}</label>
+                    <select className={selectCls} value={runnerType} onChange={(e) => setRunnerType(e.target.value)}>
+                      <option value="">{t('step4.mold_type_default')}</option>
+                      <option value="콜드">{t('step4.runner_cold')}</option>
+                      <option value="핫">{t('step4.runner_hot')}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('step4.weight')}</label>
+                    <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.weight_placeholder')} value={weight} onChange={(e) => setWeight(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>{t('step4.wall')}</label>
+                    <div className="flex gap-2 items-center">
+                      <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.wall_min')} value={wallThicknessMin} onChange={(e) => setWallThicknessMin(e.target.value)} />
+                      <span className="text-faint">~</span>
+                      <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.wall_max')} value={wallThicknessMax} onChange={(e) => setWallThicknessMax(e.target.value)} />
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelCls}>{t('step4.notes')}</label>
+                    <input type="text" className={inputCls} placeholder={t('step4.notes_placeholder')} value={productNotes} onChange={(e) => setProductNotes(e.target.value)} />
+                  </div>
 
-                {/* Regrind & Color */}
-                <div>
-                  <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.regrind_section')}</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.regrind_ratio')}</div>
-                      <input type="text" inputMode="decimal" className={inputCls} placeholder="%" value={advSettings.regrindRatio} onChange={(e) => setAdvSetting('regrindRatio', e.target.value)} />
+                  {/* Mold Drawing Upload */}
+                  <div className="sm:col-span-2 mt-2">
+                    <label className={labelCls}>{t('step4.drawing_label')}</label>
+                    <div
+                      className={`border-2 border-dashed rounded-xl p-4 sm:p-5 text-center cursor-pointer transition-colors ${
+                        isDraggingDrawing ? 'border-[var(--brand-border)] bg-brand-tint' : 'border-border hover:border-[var(--brand-border)]'
+                      }`}
+                      onDragOver={(e) => { e.preventDefault(); setIsDraggingDrawing(true); }}
+                      onDragLeave={() => setIsDraggingDrawing(false)}
+                      onDrop={(e) => { e.preventDefault(); setIsDraggingDrawing(false); addMoldDrawings(e.dataTransfer.files); }}
+                      onClick={() => moldDrawingInputRef.current?.open()}
+                    >
+                      <svg className="w-8 h-8 mx-auto mb-2 text-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      </svg>
+                      <p className="text-muted text-sm font-medium">{t('step4.drawing_hint')}</p>
+                      <p className="text-faint text-[length:var(--text-label)] mt-1">{t('step4.drawing_ai_hint')}</p>
+                      <PhotoInputTrigger
+                        ref={moldDrawingInputRef}
+                        accept="image/*,application/pdf"
+                        multiple
+                        onFiles={(files) => addMoldDrawings(files)}
+                      />
                     </div>
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.color_type')}</div>
-                      <select className={selectCls} value={advSettings.colorType} onChange={(e) => setAdvSetting('colorType', e.target.value)}>
-                        <option value="없음">{t('adv.color_none')}</option>
-                        <option value="마스터배치">{t('adv.color_mb')}</option>
-                        <option value="액상컬러">{t('adv.color_liquid')}</option>
-                        <option value="분체컬러">{t('adv.color_powder')}</option>
-                      </select>
-                    </div>
-                    {advSettings.colorType !== '없음' && (
-                      <div>
-                        <div className="text-[length:var(--text-label)] text-faint mb-1">{t('adv.color_ratio')}</div>
-                        <input type="text" inputMode="decimal" className={inputCls} placeholder="%" value={advSettings.mbRatio} onChange={(e) => setAdvSetting('mbRatio', e.target.value)} />
+                    {moldDrawings.length > 0 && (
+                      <div className="flex gap-2 mt-2 flex-wrap">
+                        {moldDrawings.map((d) => (
+                          <div key={d.id} className="relative flex items-center gap-2 bg-surface-sunken rounded-lg px-2 py-2 border border-border">
+                            {d.preview ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={d.preview} alt={t('step4.drawing_alt')} className="w-10 h-10 object-cover rounded" />
+                            ) : (
+                              <div className="w-10 h-10 bg-danger/20 rounded flex items-center justify-center text-xs font-bold text-danger">PDF</div>
+                            )}
+                            <span className="text-[length:var(--text-label)] text-muted max-w-[80px] truncate">{d.file.name}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setMoldDrawings(prev => prev.filter(x => x.id !== d.id)); }}
+                              className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-faint hover:text-danger transition-colors"
+                              aria-label={t('step4.drawing_del')}
+                            >×</button>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
                 </div>
-
-                {/* Machine info */}
-                <div>
-                  <div className="text-[length:var(--text-label)] font-bold text-faint uppercase tracking-wider mb-3">{t('adv.machine_section')}</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <div className="md:col-span-2">
-                      <div className="text-xs text-muted mb-1">{t('adv.machine_model')}</div>
-                      <input type="text" className={inputCls} placeholder={t('adv.machine_model_placeholder')} value={advSettings.machineModel} onChange={(e) => setAdvSetting('machineModel', e.target.value)} />
-                    </div>
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.screw_dia')}</div>
-                      <input type="text" inputMode="decimal" className={inputCls} placeholder="mm" value={advSettings.screwDiameter} onChange={(e) => setAdvSetting('screwDiameter', e.target.value)} />
-                    </div>
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.max_clamp')}</div>
-                      <input type="text" inputMode="decimal" className={inputCls} placeholder="ton" value={advSettings.maxClampForce} onChange={(e) => setAdvSetting('maxClampForce', e.target.value)} />
-                    </div>
-                    <div>
-                      <div className="text-xs text-muted mb-1">{t('adv.max_pressure')}</div>
-                      <input type="text" inputMode="decimal" className={inputCls} placeholder={settings.pressureUnit || 'MPa'} value={advSettings.maxInjPressure} onChange={(e) => setAdvSetting('maxInjPressure', e.target.value)} />
-                    </div>
-                  </div>
-                  <div>
-                    <label className={labelCls}>{t('adv.heating_method')} <span className="text-faint text-xs">({t('adv.optional')})</span></label>
-                    <select className={selectCls} value={advSettings.heatingMethod} onChange={(e) => setAdvSetting('heatingMethod', e.target.value)}>
-                      <option value="">{t('adv.heating_none')}</option>
-                      <option value="온수기">{t('adv.heating_water')}</option>
-                      <option value="온유기">{t('adv.heating_oil')}</option>
-                      <option value="카트리지">{t('adv.heating_cartridge')}</option>
-                    </select>
-                  </div>
-                </div>
-
-              </div>
-            )}
-          </div>
-          <NextStepButton label={t('form.next_mold')} onClick={() => goToSection(4)} />
-        </FormSection>
-
-        {/* STEP 4: Mold & Product Info */}
-        <FormSection step={4} title={t('step4.title')} open={openSection === 4} optional
-          complete={!!(moldType || gateType || cavities || runnerType || weight || wallThicknessMin || wallThicknessMax || productNotes)}
-          onToggle={() => setOpenSection(s => (s === 4 ? null : 4))}>
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className={labelCls}>{t('step4.mold_type')}</label>
-              <select className={selectCls} value={moldType} onChange={(e) => setMoldType(e.target.value)}>
-                <option value="">{t('step4.mold_type_default')}</option>
-                <option value="2판">{t('step4.mold_2plate')}</option>
-                <option value="3판">{t('step4.mold_3plate')}</option>
-                <option value="핫러너">{t('step4.mold_hot')}</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>{t('step4.gate_type')}</label>
-              <select className={selectCls} value={gateType} onChange={(e) => setGateType(e.target.value)}>
-                <option value="">{t('step4.mold_type_default')}</option>
-                <option value="사이드">{t('step4.gate_side')}</option>
-                <option value="핀포인트">{t('step4.gate_pinpoint')}</option>
-                <option value="서브마린">{t('step4.gate_submarine')}</option>
-                <option value="다이렉트">{t('step4.gate_direct')}</option>
-                <option value="밸브">{t('step4.gate_valve')}</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>{t('step4.cavities')}</label>
-              <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.cavities_placeholder')} value={cavities} onChange={(e) => setCavities(e.target.value)} />
-            </div>
-            <div>
-              <label className={labelCls}>{t('step4.runner')}</label>
-              <select className={selectCls} value={runnerType} onChange={(e) => setRunnerType(e.target.value)}>
-                <option value="">{t('step4.mold_type_default')}</option>
-                <option value="콜드">{t('step4.runner_cold')}</option>
-                <option value="핫">{t('step4.runner_hot')}</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>{t('step4.weight')}</label>
-              <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.weight_placeholder')} value={weight} onChange={(e) => setWeight(e.target.value)} />
-            </div>
-            <div>
-              <label className={labelCls}>{t('step4.wall')}</label>
-              <div className="flex gap-2 items-center">
-                <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.wall_min')} value={wallThicknessMin} onChange={(e) => setWallThicknessMin(e.target.value)} />
-                <span className="text-faint">~</span>
-                <input type="text" inputMode="decimal" className={inputCls} placeholder={t('step4.wall_max')} value={wallThicknessMax} onChange={(e) => setWallThicknessMax(e.target.value)} />
               </div>
             </div>
-            <div className="sm:col-span-2">
-              <label className={labelCls}>{t('step4.notes')}</label>
-              <input type="text" className={inputCls} placeholder={t('step4.notes_placeholder')} value={productNotes} onChange={(e) => setProductNotes(e.target.value)} />
-            </div>
-
-            {/* Mold Drawing Upload */}
-            <div className="sm:col-span-2 mt-2">
-              <label className={labelCls}>{t('step4.drawing_label')}</label>
-              <div
-                className={`border-2 border-dashed rounded-xl p-4 sm:p-5 text-center cursor-pointer transition-colors ${
-                  isDraggingDrawing ? 'border-[var(--brand-border)] bg-brand-tint' : 'border-border hover:border-[var(--brand-border)]'
-                }`}
-                onDragOver={(e) => { e.preventDefault(); setIsDraggingDrawing(true); }}
-                onDragLeave={() => setIsDraggingDrawing(false)}
-                onDrop={(e) => { e.preventDefault(); setIsDraggingDrawing(false); addMoldDrawings(e.dataTransfer.files); }}
-                onClick={() => moldDrawingInputRef.current?.open()}
-              >
-                <svg className="w-8 h-8 mx-auto mb-2 text-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                <p className="text-muted text-sm font-medium">{t('step4.drawing_hint')}</p>
-                <p className="text-faint text-[length:var(--text-label)] mt-1">{t('step4.drawing_ai_hint')}</p>
-                <PhotoInputTrigger
-                  ref={moldDrawingInputRef}
-                  accept="image/*,application/pdf"
-                  multiple
-                  onFiles={(files) => addMoldDrawings(files)}
-                />
-              </div>
-              {moldDrawings.length > 0 && (
-                <div className="flex gap-2 mt-2 flex-wrap">
-                  {moldDrawings.map((d) => (
-                    <div key={d.id} className="relative flex items-center gap-2 bg-surface-sunken rounded-lg px-2 py-2 border border-border">
-                      {d.preview ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={d.preview} alt={t('step4.drawing_alt')} className="w-10 h-10 object-cover rounded" />
-                      ) : (
-                        <div className="w-10 h-10 bg-danger/20 rounded flex items-center justify-center text-xs font-bold text-danger">PDF</div>
-                      )}
-                      <span className="text-[length:var(--text-label)] text-muted max-w-[80px] truncate">{d.file.name}</span>
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); setMoldDrawings(prev => prev.filter(x => x.id !== d.id)); }}
-                        className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-faint hover:text-danger transition-colors"
-                        aria-label={t('step4.drawing_del')}
-                      >×</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </FormSection>
+          )}
+        </section>
 
         {preflightWarn === 'units' && (
           <div ref={preflightRef} className="bg-[var(--warn-bg)] border border-[var(--warn-border)] rounded-xl p-4 space-y-3">
@@ -2281,7 +2386,7 @@ function DiagnoseContent() {
                           const isTemp = iss.kind === 'temp_f' || iss.kind === 'mold_temp_f';
                           const rest = unitIssues.filter(x => (x.kind === 'temp_f' || x.kind === 'mold_temp_f') !== isTemp);
                           setUnitIssues(rest);
-                          if (!rest.length) { setPreflightWarn(null); setOpenSection(3); }
+                          if (!rest.length) { setPreflightWarn(null); goToSection(3); }
                         }}
                         className="ui-cta flex-1 text-body"
                       >
@@ -2317,7 +2422,7 @@ function DiagnoseContent() {
                     setSampleSettingsSnap(null);
                   }
                   setPreflightWarn(null);
-                  setOpenSection(3);
+                  goToSection(3);
                 }}
                 className="ui-cta flex-1 text-body"
               >

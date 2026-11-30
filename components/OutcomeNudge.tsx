@@ -27,7 +27,7 @@ function readLocal(): HistoryRecord[] {
 function pickPending(records: HistoryRecord[], dismissed: string[]): HistoryRecord | null {
   const now = Date.now();
   const pending = records
-    .filter(r => r?.id && r.timestamp && !r.resolved && !dismissed.includes(r.id))
+    .filter(r => r?.id && r.timestamp && !r.resolved && !dismissed.includes(r.id) && !(r as { is_demo?: boolean }).is_demo)
     .filter(r => {
       const age = now - new Date(r.timestamp).getTime();
       return age >= MIN_AGE_MS && age <= MAX_AGE_MS;
