@@ -144,6 +144,13 @@ const DEFECT_TYPES = [
   '휨/변형 (Warpage)', '기포 (Void/Bubble)', '젯팅 (Jetting)', '흑점 (Black Specks)', '기타 (직접 입력)',
 ];
 
+// 입력 화면 버튼용 짧은 이름 키(form.dshort.*). 값 자체(DEFECT_TYPES 문자열)는 서버·KB 연결용이라 그대로 둔다.
+const DEFECT_SHORT: Record<string, string> = {
+  '미성형 (Short Shot)': 'short_shot', '플래시 (Flash)': 'flash', '싱크마크 (Sink Mark)': 'sink', '웰드라인 (Weld Line)': 'weld',
+  '버닝/가스마크 (Burn Mark)': 'burn', '은줄 (Silver Streak)': 'silver', '변색 (Discoloration)': 'discolor', '크랙 (Crack)': 'crack',
+  '휨/변형 (Warpage)': 'warp', '기포 (Void/Bubble)': 'void', '젯팅 (Jetting)': 'jetting', '흑점 (Black Specks)': 'specks',
+};
+
 // 불량 가이드 slug(lib/defectGuide.ts id) → 폼 불량 유형. 폼 목록에 있는 12종만 직접 매핑한다.
 const GUIDE_SLUG_TO_DEFECT: Record<string, string> = {
   'short-shot': '미성형 (Short Shot)',
@@ -208,20 +215,21 @@ const PENDING_SUBMIT_TTL_MS = 10 * 60 * 1000;
 
 // 섹션 끝 "다음 단계" 버튼 — 아코디언이 스스로 넘어가지 않아 다음 섹션을 찾아 여는 단계가 막혔다(2026-11-30 실사용 점검).
 // 폼 섹션 아코디언 (표현 전용). 한 번에 하나 펼침 + 완료 시 ✓.
-function FormSection({ step, title, open, complete, optional = false, fixed = false, onToggle, children }: {
-  step: number; title: string; open: boolean; complete: boolean; optional?: boolean; fixed?: boolean; onToggle: () => void; children: ReactNode;
+function FormSection({ step, title, open, complete, optional = false, fixed = false, tag, tagLabels = { required: '', optional: '' }, onToggle, children }: {
+  step: number; title: string; open: boolean; complete: boolean; optional?: boolean; fixed?: boolean;
+  tag?: 'required' | 'optional'; tagLabels?: { required: string; optional: string }; onToggle: () => void; children: ReactNode;
 }) {
-  // fixed: 접지 않는 카드(2026-11-30 한 화면 폼). 머리는 단계 번호·완료 표시만 하고 내용은 항상 보인다.
+  // fixed: 조건표 시트의 한 칸(2026-11-30 입력 화면 개편). 접지 않고, 머리는 01·02·03 번호와 필수/선택 표시.
   if (fixed) {
     return (
-      <section id={`form-step-${step}`} className="bg-surface rounded-[var(--radius-card-lg)] border border-border scroll-mt-20">
-        <div className="flex items-center gap-3 px-4 sm:px-6 pt-4 pb-3">
-          <span className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[length:var(--text-label)] font-bold tabular-nums ${complete ? 'bg-ok text-on-brand' : optional ? 'bg-surface-sunken text-muted' : 'bg-brand text-on-brand'}`}>
-            {complete ? '✓' : step}
-          </span>
-          <h2 className="text-[length:var(--text-subhead)] font-bold text-ink flex-1 min-w-0">{title}</h2>
+      <section id={`form-step-${step}`} className="border-t border-border-strong first:border-t-0 px-3.5 sm:px-5 pt-3.5 pb-4 scroll-mt-20">
+        <div className="flex items-center gap-2 mb-3">
+          <span className="font-mono text-[length:var(--text-label)] font-bold text-on-brand bg-ink px-1.5 rounded-[2px] leading-5">{String(step).padStart(2, '0')}</span>
+          <h2 className="text-[length:var(--text-body)] font-black text-ink">{title}</h2>
+          {tag && <span className={`text-[length:var(--text-label)] font-extrabold ${tag === 'required' ? 'text-warn' : 'text-faint'}`}>{tag === 'required' ? tagLabels.required : tagLabels.optional}</span>}
+          {complete && <span className="ml-auto text-[length:var(--text-label)] font-extrabold text-ok" aria-label="done">✓</span>}
         </div>
-        <div className="px-4 sm:px-6 pb-5">{children}</div>
+        {children}
       </section>
     );
   }
@@ -283,7 +291,8 @@ function DiagnoseContent() {
   const [gradeImgBusy, setGradeImgBusy] = useState(false);
   const [gradeStatus, setGradeStatus] = useState<{ tone: 'brand' | 'warn'; text: string } | null>(null);
   const [manualResinOpen, setManualResinOpen] = useState(false);
-  const [defectGridOpen, setDefectGridOpen] = useState(false);
+  const [descChipsAll, setDescChipsAll] = useState(false);
+  const [unitsOpen, setUnitsOpen] = useState(false);
   const [openSection, setOpenSection] = useState<number | null>(1);
   // 한 화면 폼(2026-11-30): 수지 전체 목록·그레이드 칸·"더 입력하기"는 접어 둔다.
   const [resinListOpen, setResinListOpen] = useState(false);
@@ -450,10 +459,8 @@ function DiagnoseContent() {
   const KEY_SETTING_KEYS = ['nozzleTemp', 'moldTempFixed', 'injPressure1', 'holdPressure', 'injSpeed1', 'holdTime', 'coolTime', 'cushion'];
   const tempPh = tempUnit === 'F' ? '℉' : '℃';
   const keyFields = KEY_SETTING_KEYS.map((key) => {
-    if (key === 'nozzleTemp') return { key, label: `${t('form.key_nozzle')} (${tempPh})`, placeholder: tempPh };
-    if (key === 'moldTempFixed') return { key, label: `${t('form.key_mold')} (${tempPh})`, placeholder: tempPh };
-    const m = machineParams.find((f) => f.key === key)!;
-    return { key, label: m.label, placeholder: m.placeholder };
+    const unit = key === 'nozzleTemp' || key === 'moldTempFixed' ? tempPh : (machineParams.find((f) => f.key === key)?.placeholder ?? '');
+    return { key, label: t(`form.k_${key}`), placeholder: unit };
   });
   const COMMON_RESINS = ['PP', 'ABS', 'PC', 'PA66', 'PA6', 'POM(아세탈)', 'PBT', 'PC/ABS'];
   const resinChips = Array.from(new Set([...recentResins, ...COMMON_RESINS])).slice(0, 8);
@@ -1515,11 +1522,21 @@ function DiagnoseContent() {
 
   return (
     <div className="max-w-5xl mx-auto px-3 sm:px-4 py-6 sm:py-8">
-      <div className="mb-8 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-ink mb-2">{t('diagnose.title')}</h1>
-          <p className="text-muted text-base">{t('diagnose.subtitle')}</p>
+      <div className="max-w-3xl mx-auto mb-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[length:var(--text-h2)] sm:text-3xl font-black text-ink leading-tight">{t('diagnose.title')}</h1>
+          <p className="hidden sm:block text-muted text-base mt-1">{t('diagnose.subtitle')}</p>
         </div>
+        {!result && SAMPLE_CASES.length === 1 && (
+          <button
+            type="button"
+            onClick={() => loadSample(0)}
+            title={`${SAMPLE_CASES[0].label} · ${t(SAMPLE_CASES[0].defectTypeKey)}`}
+            className="shrink-0 min-h-[var(--touch-min)] px-3 rounded-[4px] border border-dashed border-border-strong bg-surface text-[length:var(--text-body)] font-bold text-brand-ink hover:bg-brand-tint"
+          >
+            {t('form.try_example')} ›
+          </button>
+        )}
       </div>
 
       {/* 지난 기록 진입점 — 로그인 상태에서 1건 이상 있을 때만 노출(공용 기기 프라이버시) */}
@@ -1535,7 +1552,8 @@ function DiagnoseContent() {
         </div>
       )}
 
-      {/* Sample cases */}
+      {/* Sample cases (여러 개일 때만 카드로) */}
+      {SAMPLE_CASES.length > 1 && (
       <div className="mb-6 bg-surface border border-border rounded-xl p-4">
         <div className="flex items-center gap-2 mb-3">
           <svg className="w-4 h-4 text-brand-ink/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1556,40 +1574,40 @@ function DiagnoseContent() {
           ))}
         </div>
       </div>
+      )}
 
-      {!result && <div className="mb-4"><OutcomeNudge /></div>}
+      {!result && <div className="max-w-3xl mx-auto mb-4"><OutcomeNudge /></div>}
 
-      <div className={`space-y-4 ${!result ? 'pb-28' : ''}`}>
+      <div className={`space-y-4 ${!result ? 'pb-40 sm:pb-28' : ''}`}>
+        {/* 입력 조건표 시트: 01 불량 · 02 수지 · 03 셋팅 · 더 입력하기 */}
+        <div className="max-w-3xl mx-auto bg-surface border border-border-strong rounded-[6px]">
         {/* STEP 1: Defect Info */}
-        <FormSection step={1} title={t('step1.title')} open={openSection === 1} fixed
+        <FormSection step={1} title={t('form.s1')} open={openSection === 1} fixed tag="required" tagLabels={{ required: t('form.tag_required'), optional: t('form.tag_optional') }}
           complete={!!(defectType || customDefect || defectDescription || images.length)}
           onToggle={() => setOpenSection(s => (s === 1 ? null : 1))}>
 
-          {/* Image upload */}
-          <div className="mb-5">
-            <label className={labelCls}>{t('step1.photo_label')}</label>
-            <p className="text-faint text-sm mb-2">{t('step1.photo_optional_note')}</p>
+          {/* 불량 사진: 큰 버튼 하나. 드래그·Ctrl+V도 그대로 받는다. */}
+          <div className="mb-4">
             <div
-              className={`border-2 border-dashed rounded-xl p-5 sm:p-8 text-center cursor-pointer transition-colors ${
-                isDragging ? 'border-[var(--brand-border)] bg-brand-tint' : 'border-border hover:border-[var(--brand-border)]'
-              }`}
               onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.open()}
             >
-              <svg className="w-10 h-10 mx-auto mb-3 text-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              <p className="text-faint font-medium">{coarse ? t('step1.photo_drop_mobile') : t('step1.photo_drop')}</p>
-              <p className="text-faint text-sm mt-1">{coarse ? t('step1.photo_hint_mobile') : t('step1.photo_hint')}</p>
-              <PhotoInputTrigger
-                ref={fileInputRef}
-                accept="image/*"
-                multiple
-                onFiles={(files) => addImages(files)}
-              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.open()}
+                className={`w-full min-h-[56px] rounded-[4px] flex items-center justify-center gap-2 text-[length:var(--text-subhead)] font-extrabold text-on-brand transition-colors ${isDragging ? 'bg-brand' : 'bg-ink hover:bg-brand-ink'}`}
+              >
+                <IconCamera size={22} /> {images.length > 0 ? t('form.photo_add') : t('form.photo_btn')}
+              </button>
             </div>
+            <PhotoInputTrigger
+              ref={fileInputRef}
+              accept="image/*"
+              multiple
+              onFiles={(files) => addImages(files)}
+            />
+            <p className="text-center text-[length:var(--text-label)] text-faint mt-1.5">{coarse ? t('form.photo_hint') : t('form.photo_hint_desktop')}</p>
             {images.length > 0 && (
               <div className="flex gap-3 mt-3 flex-wrap">
                 {images.map((img) => (
@@ -1610,7 +1628,7 @@ function DiagnoseContent() {
 
           {/* Defect type — 선택사항(AI가 사진 판단). 기본 접힘 + 펼치면 컴팩트 2열 */}
           <div className="mb-4">
-            <label className={labelCls}>{t('step1.type_label')}</label>
+            <label className={labelCls}>{t('form.type_label')}</label>
 
             {isClassifying && (
               <div className="flex items-center gap-2 mb-2 text-muted text-sm">
@@ -1640,54 +1658,35 @@ function DiagnoseContent() {
               </div>
             )}
 
-            {!defectGridOpen ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {defectType ? (
-                  <>
-                    <span className="inline-flex items-center px-3 py-2 rounded-full bg-brand text-on-brand text-base font-semibold min-h-[44px]">
-                      {t(DEFECT_KEY_MAP[defectType] || defectType)}
-                    </span>
-                    <button type="button" onClick={() => setDefectGridOpen(true)}
-                      className="text-brand hover:text-brand-ink text-base font-medium min-h-[44px] px-2">
-                      {t('step1.type_change')}
-                    </button>
-                    <button type="button" onClick={() => { setDefectType(''); setCustomDefect(''); setAiSuggested(false); setClassifyError(false); }}
-                      className="text-faint hover:text-ink text-base min-h-[44px] px-2" aria-label={t('step1.type_clear')}>
-                      ×
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" onClick={() => setDefectGridOpen(true)}
-                    className="w-full sm:w-auto flex items-center justify-center gap-1.5 min-h-[var(--touch-cta)] px-4 rounded-xl border border-border-strong bg-surface-sunken text-ink font-semibold text-base hover:bg-surface transition-colors">
-                    {t('step1.type_select')} <span className="text-faint font-normal">{t('step1.type_optional')}</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                {DEFECT_TYPES.map((type) => (
+            {/* 12종을 한 번에 보인다(예전엔 "불량유형 직접 선택" 버튼 뒤에 숨어 있었다). */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {DEFECT_TYPES.filter((d) => d !== '기타 (직접 입력)').map((type) => {
+                const on = defectType === type;
+                return (
                   <button
                     key={type}
                     type="button"
-                    onClick={() => {
-                      const next = defectType === type ? '' : type;
-                      setDefectType(next);
-                      setAiSuggested(false);   // 사용자 확정이 AI 제안을 덮어씀
-                      setClassifyError(false);
-                      // 선택 즉시 접기. '기타'는 직접 입력을 위해 펼친 상태 유지.
-                      if (next && next !== '기타 (직접 입력)') setDefectGridOpen(false);
-                    }}
-                    className={`px-3 py-3 rounded-lg text-sm font-medium text-left transition-all border min-h-[44px] flex items-center ${
-                      defectType === type
-                        ? 'bg-brand text-on-brand border-[var(--brand-border)]'
-                        : 'bg-surface-sunken text-muted border-border hover:border-[var(--brand-border)] hover:text-ink'
-                    }`}
+                    aria-pressed={on}
+                    title={t(DEFECT_KEY_MAP[type] || type)}
+                    onClick={() => { setDefectType(on ? '' : type); setAiSuggested(false); setClassifyError(false); }}
+                    className={`relative min-h-[var(--touch-min)] px-1 rounded-[4px] border text-[length:var(--text-body)] font-bold leading-tight transition-colors ${on ? 'bg-brand text-on-brand border-brand' : 'bg-surface text-ink border-border-strong hover:border-[var(--brand-border)]'}`}
                   >
-                    {t(DEFECT_KEY_MAP[type] || type)}
+                    {t(`form.dshort.${DEFECT_SHORT[type] ?? 'other'}`)}
+                    {on && aiSuggested && (
+                      <span className="absolute -top-2 right-0.5 px-1 rounded-[3px] bg-brand-tint text-brand-ink border border-[var(--brand-border)] text-[11px] font-extrabold leading-4">AI</span>
+                    )}
                   </button>
-                ))}
-              </div>
-            )}
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              aria-pressed={defectType === '기타 (직접 입력)'}
+              onClick={() => { setDefectType('기타 (직접 입력)'); setAiSuggested(false); setTimeout(() => customDefectInputRef.current?.focus(), 50); }}
+              className={`mt-1 min-h-[var(--touch-min)] text-[length:var(--text-body)] font-bold ${defectType === '기타 (직접 입력)' ? 'text-ink underline underline-offset-2' : 'text-brand-ink'}`}
+            >
+              {t('form.defect_other')} ›
+            </button>
 
             {defectType === '기타 (직접 입력)' && (
               <>
@@ -1708,31 +1707,38 @@ function DiagnoseContent() {
 
           {/* Description */}
           <div>
-            <label className={labelCls}>{t('step1.desc_label')}</label>
+            <label className={labelCls}>{t('form.desc_label')}</label>
             <textarea
-              className={`${inputCls} h-24 resize-none`}
-              placeholder={t('step1.desc_placeholder')}
+              rows={1}
+              className={`${inputCls} min-h-[48px] resize-none overflow-hidden`}
+              placeholder={t('form.desc_placeholder')}
               value={defectDescription}
-              onChange={(e) => setDefectDescription(e.target.value)}
+              onChange={(e) => {
+                setDefectDescription(e.target.value);
+                const el = e.currentTarget; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`;
+              }}
             />
-            {/* 설명 빠른 입력(2026-10-26): 영어 추정 5건 중 3건이 설명 없이 제출됨 → 탭 한 번으로 핵심 단서 추가 */}
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="text-[length:var(--text-label)] text-faint">{t('step1.desc_chips_label')}</span>
-              {[1, 2, 3, 4, 5, 6].map((n) => {
+            {/* 설명 빠른 입력: 자주 쓰는 3개 먼저, 나머지는 "더보기" */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {(descChipsAll ? [1, 2, 6, 3, 4, 5] : [1, 2, 6]).map((n) => {
                 const phrase = t(`step1.desc_chip_${n}`);
                 return (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setDefectDescription(prev => (prev.includes(phrase) ? prev : (prev.trim() ? `${prev.trim()}, ${phrase}` : phrase)))}
-                    className="min-h-[var(--touch-min)] px-3 rounded-full border border-border bg-surface-sunken text-muted text-[length:var(--text-body)] hover:border-[var(--brand-border)] hover:bg-brand-tint hover:text-brand-ink transition-colors"
+                    className="min-h-[var(--touch-min)] px-2.5 rounded-[4px] border border-border bg-surface text-muted text-[length:var(--text-body)] hover:border-[var(--brand-border)] hover:text-brand-ink transition-colors"
                   >
                     + {phrase}
                   </button>
                 );
               })}
+              {!descChipsAll && (
+                <button type="button" onClick={() => setDescChipsAll(true)} className="min-h-[var(--touch-min)] px-2 text-[length:var(--text-body)] font-bold text-brand-ink">
+                  {t('form.more_chips')}
+                </button>
+              )}
             </div>
-            <p className="mt-1.5 text-[length:var(--text-label)] text-faint">{t('step1.desc_hint')}</p>
             {fieldError === 'defect' && !effectiveDefectType && !defectDescription.trim() && images.length === 0 && (
               <p role="alert" className="mt-2 text-[length:var(--text-body)] text-danger">{t('err.defect_required')}</p>
             )}
@@ -1740,29 +1746,28 @@ function DiagnoseContent() {
         </FormSection>
 
         {/* STEP 2: Resin Info */}
-        <FormSection step={2} title={t('step2.title')} open={openSection === 2} fixed
+        <FormSection step={2} title={t('form.s2')} open={openSection === 2} fixed tag="required" tagLabels={{ required: t('form.tag_required'), optional: t('form.tag_optional') }}
           complete={!!(resinType || customResin)}
           onToggle={() => setOpenSection(s => (s === 2 ? null : 2))}>
           {/* 필수 수지 선택: 항상 보이게(예전엔 "그레이드명이 없나요?" 링크 뒤에 숨어 있었다, 페르소나 평가 2026-10-20 김 반장) */}
           <div className="mb-4">
-            <label className={labelCls}>{t('step2.resin_label')} <span className="text-danger">*</span></label>
-            <div className="flex flex-wrap gap-2 mb-2">
+            <div className="flex flex-wrap gap-1.5 mb-2">
               {resinChips.map((r) => (
                 <button
                   key={r}
                   type="button"
                   aria-pressed={resinType === r}
                   onClick={() => { setResinType(r); setResinListOpen(false); }}
-                  className={`min-h-[var(--touch-min)] px-3.5 rounded-lg border text-[length:var(--text-body)] font-semibold transition-colors ${resinType === r ? 'bg-brand text-on-brand border-brand' : 'bg-surface-sunken text-ink border-border hover:border-[var(--brand-border)]'}`}
+                  className={`min-h-[var(--touch-min)] px-3 rounded-[4px] border text-[length:var(--text-body)] font-bold transition-colors ${resinType === r ? 'bg-brand text-on-brand border-brand' : 'bg-surface text-ink border-border-strong hover:border-[var(--brand-border)]'}`}
                 >
-                  {resinLabel(r)}
+                  {resinLabel(r).replace(/\s*\(.*\)$/, '')}
                 </button>
               ))}
               <button
                 type="button"
                 aria-expanded={showResinList}
                 onClick={() => setResinListOpen((o) => !o)}
-                className="min-h-[var(--touch-min)] px-3.5 rounded-lg border border-dashed border-border-strong text-brand-ink text-[length:var(--text-body)] font-semibold"
+                className="min-h-[var(--touch-min)] px-3 rounded-[4px] border border-dashed border-border-strong bg-surface text-brand-ink text-[length:var(--text-body)] font-bold"
               >
                 {t('form.resin_more')} {showResinList ? '▴' : '▾'}
               </button>
@@ -1905,42 +1910,47 @@ function DiagnoseContent() {
         </FormSection>
 
         {/* STEP 3: Machine Settings */}
-        <FormSection step={3} title={t('step3.title')} open={openSection === 3} fixed
+        <FormSection step={3} title={t('form.s3')} open={openSection === 3} fixed tag="optional" tagLabels={{ required: t('form.tag_required'), optional: t('form.tag_optional') }}
           complete={!!(settings.nozzleTemp || settings.zone1Temp || settings.injPressure1 || settings.holdPressure || settings.injSpeed1)}
           onToggle={() => setOpenSection(s => (s === 3 ? null : 3))}>
 
-          {/* Camera auto-fill */}
-          <div className="mb-5">
+          {/* 셋팅 사진 자동 입력 + 단위 */}
+          <div className="mb-3">
             {/* 불량 업로더와 동일한 점선 드래그박스 — 클릭/드래그/Ctrl+V/카메라. 현장 발견성 위해 brand 톤 강조 */}
-            <div
-              role="button"
-              tabIndex={0}
-              aria-disabled={isExtractingSettings}
-              onClick={() => { if (!isExtractingSettings && settingsImages.length < 5) settingsImageRef.current?.open(); }}
-              onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !isExtractingSettings && settingsImages.length < 5) { e.preventDefault(); settingsImageRef.current?.open(); } }}
-              onDragOver={(e) => { e.preventDefault(); if (!isExtractingSettings && settingsImages.length < 5) setIsDraggingSettings(true); }}
-              onDragLeave={() => setIsDraggingSettings(false)}
-              onDrop={(e) => { e.preventDefault(); setIsDraggingSettings(false); if (!isExtractingSettings && settingsImages.length < 5 && e.dataTransfer.files.length) addSettingsImages(e.dataTransfer.files); }}
-              className={`border-2 border-dashed rounded-xl p-5 sm:p-8 text-center transition-colors min-h-[56px] ${isExtractingSettings ? 'cursor-default opacity-80' : 'cursor-pointer'} ${isDraggingSettings ? 'border-[var(--brand-border)] bg-brand-tint' : 'border-[var(--brand-border)] hover:bg-brand-tint'}`}
-            >
-              {isExtractingSettings ? (
-                <div className="flex items-center justify-center gap-3 text-brand-ink font-bold text-base">
-                  <svg className="animate-spin w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-                  </svg>
-                  {t('step3.camera_loading')}
-                </div>
-              ) : (
-                <>
-                  <svg className="w-8 h-8 mx-auto mb-2 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
-                  </svg>
-                  <p className="text-brand-ink font-bold text-base">{t('step3.camera_btn')}</p>
-                  <p className="text-faint text-[length:var(--text-label)] mt-1">{coarse ? t('step3.camera_hint_mobile') : t('step3.camera_hint')}</p>
-                </>
-              )}
+            <div className="flex gap-1.5">
+              <div
+                className="flex-1 min-w-0"
+                onDragOver={(e) => { e.preventDefault(); if (!isExtractingSettings && settingsImages.length < 5) setIsDraggingSettings(true); }}
+                onDragLeave={() => setIsDraggingSettings(false)}
+                onDrop={(e) => { e.preventDefault(); setIsDraggingSettings(false); if (!isExtractingSettings && settingsImages.length < 5 && e.dataTransfer.files.length) addSettingsImages(e.dataTransfer.files); }}
+              >
+                <button
+                  type="button"
+                  disabled={isExtractingSettings || settingsImages.length >= 5}
+                  onClick={() => settingsImageRef.current?.open()}
+                  className={`w-full min-h-[var(--touch-min)] px-2 rounded-[4px] border-[1.5px] border-brand flex items-center justify-center gap-1.5 text-[length:var(--text-body)] font-extrabold text-brand-ink transition-colors disabled:opacity-70 ${isDraggingSettings ? 'bg-brand-tint' : 'bg-brand-tint hover:bg-[var(--brand-border)]'}`}
+                >
+                  {isExtractingSettings ? (
+                    <>
+                      <svg className="animate-spin w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                      </svg>
+                      {t('step3.camera_loading')}
+                    </>
+                  ) : (
+                    <><IconCamera size={18} /> {t('form.ocr_btn')}</>
+                  )}
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-expanded={unitsOpen}
+                onClick={() => setUnitsOpen((o) => !o)}
+                className="shrink-0 min-h-[var(--touch-min)] px-2.5 rounded-[4px] border border-border-strong bg-surface font-mono text-[length:var(--text-label)] font-bold text-muted"
+              >
+                {tempUnit === 'F' ? '℉' : '℃'}·{settings.pressureUnit === 'kgf/cm2' ? 'kgf' : (settings.pressureUnit || 'MPa')} {unitsOpen ? '▴' : '▾'}
+              </button>
             </div>
             <PhotoInputTrigger
               ref={settingsImageRef}
@@ -1974,7 +1984,9 @@ function DiagnoseContent() {
               <p className="mt-1.5 text-xs text-brand-ink/60 text-center">{t('step3.extracted_hint')}</p>
             )}
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3">
+            {unitsOpen && (
+              <div className="space-y-2 rounded-[4px] border border-border bg-surface-sunken p-2.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-faint text-sm">{t('step3.temp_unit')}</span>
               {(['C', 'F'] as const).map(u => (
@@ -2001,23 +2013,39 @@ function DiagnoseContent() {
                 </button>
               ))}
             </div>
-            <div>
-              <label className={labelCls}>{t('form.key_label')}</label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {keyFields.map(({ key, label, placeholder }) => (
-                  <div key={key}>
-                    <div className={`text-[length:var(--text-label)] mb-1 ${extractedFields.has(key) ? 'text-brand-ink font-semibold' : 'text-faint'}`}>{label}{extractedFields.has(key) && ' ✓'}</div>
-                    <input type="text" inputMode="decimal" className={settingInputCls(key)} placeholder={placeholder} value={settings[key as keyof typeof settings]} onChange={(e) => setSetting(key, e.target.value)} />
-                  </div>
-                ))}
               </div>
+            )}
+            {/* 핵심 8칸: 조건표처럼 2열 표. 값은 오른쪽 정렬 고정폭 숫자. */}
+            <div className="grid grid-cols-2 border border-border-strong">
+              {keyFields.map(({ key, label, placeholder }, i) => (
+                <label
+                  key={key}
+                  className={`flex items-center justify-between gap-1.5 min-h-[54px] pl-2.5 pr-2 py-1 ${i >= 2 ? 'border-t border-border' : ''} ${i % 2 === 0 ? 'border-r border-border-strong' : ''}`}
+                >
+                  <span className={`text-[length:var(--text-label)] font-bold leading-tight ${extractedFields.has(key) ? 'text-brand-ink' : 'text-muted'}`}>
+                    {label}{extractedFields.has(key) && ' ✓'}
+                  </span>
+                  <span className="flex items-baseline gap-1 shrink-0">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={label}
+                      className={`w-[68px] min-h-[var(--touch-min)] px-1.5 rounded-[3px] border text-right font-mono text-[length:var(--text-num)] font-bold text-ink placeholder:text-border-strong focus:outline-none focus:ring-2 focus:ring-brand ${extractedFields.has(key) ? 'bg-brand-tint border-[var(--brand-border)]' : 'bg-surface-sunken border-border'}`}
+                      placeholder="—"
+                      value={settings[key as keyof typeof settings]}
+                      onChange={(e) => setSetting(key, e.target.value)}
+                    />
+                    <span className="w-6 font-mono text-[11px] text-faint">{placeholder === 'kgf/cm2' ? 'kgf' : placeholder === 'sec' ? 's' : placeholder}</span>
+                  </span>
+                </label>
+              ))}
             </div>
             {/* 용어 풀이: 칸마다 아이콘을 달면 모바일에서 복잡해져 한 곳에 접어 둔다(페르소나 평가 박 사원). */}
-            <details className="rounded-xl border border-border bg-surface-sunken">
-              <summary className="cursor-pointer list-none min-h-[var(--touch-min)] px-4 flex items-center text-[length:var(--text-body)] font-semibold text-brand-ink">
+            <details className="rounded-[4px]">
+              <summary className="cursor-pointer list-none min-h-[var(--touch-min)] flex items-center text-[length:var(--text-body)] font-semibold text-brand-ink">
                 {t('glossary.toggle')}
               </summary>
-              <dl className="px-4 pb-4 space-y-2">
+              <dl className="px-3 py-3 space-y-2 bg-surface-sunken border border-border rounded-[4px]">
                 {GLOSSARY_KEYS.map(k => (
                   <div key={k}>
                     <dt className="text-[length:var(--text-body)] font-semibold text-ink">{t(`glossary.${k}.term`)}</dt>
@@ -2030,15 +2058,15 @@ function DiagnoseContent() {
         </FormSection>
 
         {/* 더 입력하기(선택): 실린더 존·가동측·기타 셋팅·고급·금형/제품. 예전 4단계 카드를 흡수. */}
-        <section id="form-step-4" className="bg-surface rounded-[var(--radius-card-lg)] border border-border scroll-mt-20">
+        <section id="form-step-4" className="border-t border-border-strong scroll-mt-20">
           <button
             type="button"
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen((o) => !o)}
-            className="w-full flex items-center gap-3 px-4 sm:px-6 py-4 min-h-[var(--touch-cta)] text-left hover:bg-surface-sunken transition-colors rounded-[var(--radius-card-lg)]"
+            className="w-full flex items-center gap-3 px-3.5 sm:px-5 py-3 min-h-[var(--touch-cta)] text-left hover:bg-surface-sunken transition-colors rounded-b-[6px]"
           >
             <span className="flex-1 min-w-0">
-              <span className="block text-[length:var(--text-subhead)] font-bold text-ink">
+              <span className="block text-[length:var(--text-body)] font-black text-ink">
                 {t('form.more_toggle')}
                 {moreCount > 0 && <span className="ml-2 text-[length:var(--text-label)] font-bold text-ok align-middle">{t('form.more_count').replace('{n}', String(moreCount))}</span>}
               </span>
@@ -2359,6 +2387,7 @@ function DiagnoseContent() {
             </div>
           )}
         </section>
+        </div>
 
         {preflightWarn === 'units' && (
           <div ref={preflightRef} className="bg-[var(--warn-bg)] border border-[var(--warn-border)] rounded-xl p-4 space-y-3">
@@ -2613,15 +2642,15 @@ function DiagnoseContent() {
       {/* 하단 sticky 진단하기 바 (입력 단계에만) */}
       {!result && (
         <div className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom,var(--safe-area-inset-bottom,0px))]">
-          <div className="max-w-5xl mx-auto px-3 sm:px-4 py-3 flex items-center gap-3">
-            <div className="flex-1 min-w-0 text-sm leading-tight">
+          <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+            <div className="flex-1 min-w-0 text-[length:var(--text-label)] sm:text-sm leading-tight text-center sm:text-left">
               {!effectiveDefectType
                 ? <span className="text-muted font-medium">{t('step1.defect_required_gate')}</span>
                 : demoReady
                   ? <span className="text-muted">{t('sticky.demo_hint')}</span>
                   : user
                   ? (
-                    <span className="text-faint flex items-center gap-1 flex-wrap">
+                    <span className="text-faint flex items-center justify-center sm:justify-start gap-1 flex-wrap">
                       <span className="text-ink">{t('sticky.credit_cost')}</span>
                       <span className="text-faint">·</span>
                       {t('nav.credits')} <span className="font-bold text-ink tabular-nums">{credits ?? '–'}</span>
@@ -2635,7 +2664,7 @@ function DiagnoseContent() {
               type="button"
               onClick={handleDiagnose}
               disabled={isLoading || !effectiveDefectType}
-              className="ui-cta shrink-0 px-6 text-body gap-2 disabled:bg-surface-sunken disabled:text-faint"
+              className="ui-cta w-full sm:w-auto shrink-0 px-6 min-h-[var(--touch-cta-lg)] rounded-[4px] text-[length:var(--text-subhead)] font-black gap-2 disabled:bg-surface-sunken disabled:text-faint"
             >
               {isLoading ? (
                 <>
