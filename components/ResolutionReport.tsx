@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { savePdf } from '@/lib/nativeFile';
 import SaveAsWorkStandardModal from '@/components/SaveAsWorkStandardModal';
 import { canSaveAsWorkStandard, getLedgerSavedAt, markLedgerSaved } from '@/lib/diagnoseToLedger';
 
@@ -392,7 +393,7 @@ export function ReportModal({ record, locale, onClose }: ReportModalProps) {
       for (const block of targets) await placeBlock(block);
 
       const defect = record.defect_type?.en?.replace(/\s/g, '-') ?? 'report';
-      pdf.save(`mold-doctor-${defect}-${Date.now()}.pdf`);
+      await savePdf(pdf, `mold-doctor-${defect}-${Date.now()}.pdf`, 'Mold Doctor PDF'); // 앱은 공유 창
     } catch (e) {
       alert((isEn ? 'PDF generation failed: ' : 'PDF 생성 실패: ') + (e instanceof Error ? e.message : String(e)));
     } finally {

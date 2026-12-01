@@ -12,7 +12,6 @@ import SaveAsWorkStandardModal from '@/components/SaveAsWorkStandardModal';
 import ResultSheet from '@/components/ResultSheet';
 import { canSaveAsWorkStandard } from '@/lib/diagnoseToLedger';
 import { canShareImage, shareElementAsImage } from '@/lib/shareImage';
-import { isNativeApp } from '@/lib/platform';
 import { remindersSupported, scheduleOutcomeReminder, cancelOutcomeReminder, pendingReminderAt } from '@/lib/outcomeReminder';
 import { TEMP_FIELDS, MOLD_TEMP_FIELDS, MACHINE_PARAM_FIELDS, ADV_FIELD_GROUPS, type SettingField } from '@/lib/machineSettingsFields';
 
@@ -413,7 +412,7 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
   const [shareOk, setShareOk] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareMsg, setShareMsg] = useState('');
-  useEffect(() => { setShareOk(canShareImage(isNativeApp())); }, []);
+  useEffect(() => { setShareOk(canShareImage()); }, []);
   const handleShareImage = async () => {
     if (!sheetRef.current || sharing) return;
     setSharing(true);

@@ -5,6 +5,8 @@
 // 섹션(section) = PDF에서 항상 새 페이지로 시작하는 단위(작업표준 저장소 PDF에서는 "설비 1대").
 // 섹션 내부는 [data-pdf-block] 요소들을 순서대로 배치하며, 한 페이지에 다 안 들어가면 기존과
 // 동일한 재귀 분할·최후 픽셀 슬라이싱 폴백을 사용한다.
+import { savePdf } from '@/lib/nativeFile';
+
 export async function exportSectionsToPdf(sections: HTMLElement[][], filename: string): Promise<void> {
   const { default: html2canvas } = await import('html2canvas-pro');
   const { jsPDF } = await import('jspdf');
@@ -63,5 +65,5 @@ export async function exportSectionsToPdf(sections: HTMLElement[][], filename: s
     for (const block of sections[s]) await placeBlock(block);
   }
 
-  pdf.save(filename);
+  await savePdf(pdf, filename, 'Mold Doctor PDF'); // 앱은 공유 창
 }

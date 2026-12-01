@@ -17,6 +17,7 @@ import { saveDiagnosisRecord, updateResolution, fetchRecentInputs, type HistoryR
 import { REUSE_SS_KEY, recentSources, machineSources, type ReuseSource, type ReusableInput } from '@/lib/reuseInputs';
 import { listMachinesWithCurrent } from '@/lib/ledger';
 import { OPEN_RECORD_SS_KEY, cancelOutcomeReminder } from '@/lib/outcomeReminder';
+import { savePdf } from '@/lib/nativeFile';
 import { ADV_SETTING_KEYS } from '@/lib/machineSettingsFields';
 import { SAMPLE_DEMO_RESULT, SAMPLE_DEMO_RESULT_EN } from '@/lib/sample-demo';
 import { replaceDraftPhotos, loadDraftPhotos, clearDraftPhotos } from '@/lib/draftPhotoStore';
@@ -1516,7 +1517,7 @@ function DiagnoseContent() {
       const target: HTMLElement[] = blocks.length ? blocks : [el];
       for (const block of target) await placeBlock(block);
 
-      pdf.save(`mold-doctor-${result.defect_type.en.replace(/\s/g, '-')}-${Date.now()}.pdf`);
+      await savePdf(pdf, `mold-doctor-${result.defect_type.en.replace(/\s/g, '-')}-${Date.now()}.pdf`, t('share.pdf_title')); // 앱은 공유 창
     } catch (e) {
       console.error('PDF save failed:', e);
       alert(t('err.pdf_error'));

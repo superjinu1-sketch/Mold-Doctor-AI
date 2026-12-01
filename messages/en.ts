@@ -569,6 +569,7 @@ export const en: Record<string, string> = {
   'remind.failed': 'Could not set the reminder. Record the result from History instead.',
   'remind.notif_title': 'Did the change work?',
   'remind.notif_body': 'Tap to record how the {label} estimate went.',
+  'share.pdf_title': 'Mold Doctor estimate PDF',
   'share.image_btn': 'Share image',
   'share.working': 'Making…',
   'share.title': 'Mold Doctor estimate',

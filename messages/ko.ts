@@ -572,6 +572,7 @@ export const ko: Record<string, string> = {
   'remind.failed': '알림을 예약하지 못했어요. 기록 화면에서 직접 남겨 주세요.',
   'remind.notif_title': '바꾼 조건, 효과 있었나요?',
   'remind.notif_body': '{label} 추정 결과를 눌러서 기록해 두세요.',
+  'share.pdf_title': 'Mold Doctor 추정 결과 PDF',
   'share.image_btn': '이미지로 공유',
   'share.working': '만드는 중…',
   'share.title': 'Mold Doctor 추정 결과',

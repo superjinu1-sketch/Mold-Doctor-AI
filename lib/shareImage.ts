@@ -2,16 +2,14 @@
 // 공유 시트(navigator.share files)가 되면 그걸 쓰고, 안 되면 파일로 내려받는다.
 // html2canvas-pro는 repeating-linear-gradient(주의 빗금)를 못 그려 복제본에서 단색으로 바꾼다.
 
+import { isNativeApp } from '@/lib/platform';
+import { shareNativeFile } from '@/lib/nativeFile';
+
 export type ShareImageResult = 'shared' | 'downloaded' | 'cancelled';
 
-export function canShareImage(isNative: boolean): boolean {
-  if (typeof window === 'undefined') return false;
-  // 앱(WebView)에서는 a[download]가 동작하지 않아 공유 시트가 있을 때만 버튼을 보인다.
-  if (!isNative) return true;
-  try {
-    const probe = new File([new Blob(['x'], { type: 'image/png' })], 'x.png', { type: 'image/png' });
-    return typeof navigator.share === 'function' && !!navigator.canShare?.({ files: [probe] });
-  } catch { return false; }
+/** 웹은 공유 창 또는 내려받기, 앱은 파일을 쓰고 휴대폰 공유 창(@capacitor/share) — 브라우저에서는 항상 가능. */
+export function canShareImage(): boolean {
+  return typeof window !== 'undefined';
 }
 
 export async function shareElementAsImage(
@@ -34,6 +32,12 @@ export async function shareElementAsImage(
       clone.appendChild(foot);
     },
   });
+  if (isNativeApp()) {
+    // 앱 화면(WebView)에는 다운로드도, 안드로이드는 웹 공유도 없다 → 파일로 쓰고 휴대폰 공유 창.
+    const b64 = canvas.toDataURL('image/png').split(',')[1] ?? '';
+    const r = await shareNativeFile(b64, opts.filename, opts.title);
+    return r === 'shared' ? 'shared' : 'cancelled';
+  }
   const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, 'image/png'));
   if (!blob) throw new Error('image encode failed');
   const file = new File([blob], opts.filename, { type: 'image/png' });
