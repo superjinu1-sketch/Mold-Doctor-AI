@@ -152,6 +152,13 @@ export const en: Record<string, string> = {
   'credit.insufficient': 'You’ve used all your credits. Redirecting to the top-up page.',
 
   /* ── Navbar ─────────────────────────────────── */
+  'nav.my': 'My machines',
+  'my.title': 'My machines',
+  'my.tab_machines': 'Work standards',
+  'my.tab_history': 'Estimate history',
+  'my.history_empty': 'No estimates yet.',
+  'my.history_link': 'Open in My machines',
+  'my.more_tools': 'Other tools',
   'nav.estimate': 'Estimate',
   'nav.tools': 'Free Tools',
   'nav.pricing': 'Credits',

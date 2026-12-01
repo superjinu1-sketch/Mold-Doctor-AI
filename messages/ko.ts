@@ -153,6 +153,13 @@ export const ko: Record<string, string> = {
   'credit.insufficient': '크레딧을 모두 사용했어요. 충전 페이지로 이동합니다.',
 
   /* ── Navbar ─────────────────────────────────── */
+  'nav.my': '내 설비',
+  'my.title': '내 설비',
+  'my.tab_machines': '설비 작업표준',
+  'my.tab_history': '추정 기록',
+  'my.history_empty': '아직 추정 기록이 없어요.',
+  'my.history_link': '내 설비에서 보기',
+  'my.more_tools': '다른 도구',
   'nav.estimate': '추정하기',
   'nav.tools': '무료 도구',
   'nav.pricing': '충전',

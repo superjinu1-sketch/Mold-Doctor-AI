@@ -92,6 +92,20 @@ export default function Navbar() {
     const next = localizedPath(pathname ?? '/', target);
     if (next !== pathname) router.push(next);
   };
+  // 3b(2026-11-30): 로그인 사용자(웹·앱)는 세 곳만 — 추정 · 내 설비(작업표준+추정 기록) · 마이페이지(크레딧).
+  // 로그아웃 웹 방문자는 검색 유입이 많아 기존 메뉴(추정 · 무료 도구 · 충전)를 유지한다.
+  const mainLinks = user
+    ? [
+        { href: '/diagnose', label: nt('nav.estimate') },
+        { href: '/ledger', label: nt('nav.my') },
+        { href: '/account', label: nt('nav.account') },
+      ]
+    : [
+        { href: '/diagnose', label: nt('nav.estimate') },
+        { href: '/tools', label: nt('nav.tools') },
+        { href: '/pricing', label: nt('nav.pricing') },
+      ];
+  const isActive = (href: string) => !!pathname && (pathname === href || pathname.startsWith(href + '/'));
   const email = user?.email ?? '';
   const shortEmail = email.length > 18 ? email.slice(0, 16) + '…' : email;
   const avatarUrl = user?.user_metadata?.avatar_url as string | undefined;
@@ -121,9 +135,9 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="hidden md:flex items-center gap-7 text-sm text-faint">
-                <Link href="/diagnose" className="hover:text-ink transition-colors">{nt('nav.estimate')}</Link>
-                <Link href="/tools" className="hover:text-ink transition-colors">{nt('nav.tools')}</Link>
-                <Link href="/pricing" className="hover:text-ink transition-colors">{nt('nav.pricing')}</Link>
+                {mainLinks.map(({ href, label }) => (
+                  <Link key={href} href={href} className={`hover:text-ink transition-colors ${isActive(href) ? 'text-ink font-bold' : ''}`}>{label}</Link>
+                ))}
               </div>
             )}
 
@@ -327,11 +341,7 @@ export default function Navbar() {
           {/* Mobile Menu */}
           {menuOpen && (
             <div className="md:hidden pb-4 flex flex-col gap-1 border-t border-border pt-3">
-              {[
-                { href: '/diagnose', label: nt('nav.estimate') },
-                { href: '/tools', label: nt('nav.tools') },
-                { href: '/pricing', label: nt('nav.pricing') },
-              ].map(({ href, label }) => (
+              {mainLinks.map(({ href, label }) => (
                 <Link key={href} href={href}
                   className="text-faint hover:text-ink hover:bg-surface-sunken px-3 py-3 rounded-lg text-sm font-medium transition-colors min-h-[44px] flex items-center"
                   onClick={() => setMenuOpen(false)}>

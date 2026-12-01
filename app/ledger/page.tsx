@@ -10,6 +10,9 @@ import { listMachinesWithCurrent, createMachine, type MachineWithCurrent } from 
 import { exportSectionsToPdf } from '@/lib/pdfExport';
 import { reportClientError } from '@/lib/observability/client';
 import { IconMachine } from '@/components/icons';
+import Link from 'next/link';
+import HistoryList from '@/components/HistoryList';
+import { fetchServerHistory, migrateLocalHistory, type HistoryRecord } from '@/lib/history-sync';
 
 function fmtUpdated(iso: string, locale: string): string {
   try {
@@ -38,6 +41,31 @@ export default function LedgerPage() {
   const [printMachines, setPrintMachines] = useState<MachineWithCurrent[] | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const printContainerRef = useRef<HTMLDivElement>(null);
+  // 3b "내 설비": 설비(작업표준) + 추정 기록을 한 곳에. 탭은 주소 #history로도 연다(/history 리다이렉트).
+  const [tab, setTab] = useState<'machines' | 'history'>('machines');
+  const [records, setRecords] = useState<HistoryRecord[] | null>(null);
+  useEffect(() => {
+    const sync = () => setTab(window.location.hash === '#history' ? 'history' : 'machines');
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  const switchTab = (next: 'machines' | 'history') => {
+    setTab(next);
+    try { history.replaceState(null, '', next === 'history' ? '#history' : window.location.pathname); } catch { /* ignore */ }
+  };
+  useEffect(() => {
+    if (tab !== 'history' || !user || records) return;
+    let cancelled = false;
+    (async () => {
+      await migrateLocalHistory(user.id);
+      const server = await fetchServerHistory(user.id);
+      let local: HistoryRecord[] = [];
+      try { local = JSON.parse(localStorage.getItem('diagnoseHistory') || '[]'); } catch { /* ignore */ }
+      if (!cancelled) setRecords(server ?? local);
+    })();
+    return () => { cancelled = true; };
+  }, [tab, user, records]);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -133,16 +161,42 @@ export default function LedgerPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8 pb-28">
-      <div className="flex items-center justify-between gap-3 mb-1">
-        <h1 className="text-[length:var(--text-h2)] font-bold text-ink">{t('ledger.title')}</h1>
-        <button
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h1 className="text-[length:var(--text-h2)] font-bold text-ink">{t('my.title')}</h1>
+        {tab === 'machines' && <button
           type="button"
           onClick={() => setSelectMode(v => { if (v) setSelected(new Set()); return !v; })}
           className="shrink-0 min-h-[var(--touch-min)] px-4 rounded-full border border-border-strong text-muted hover:text-ink hover:bg-surface-sunken text-sm font-medium transition-colors"
         >
           {selectMode ? t('common.cancel') : t('ledger.select_mode')}
-        </button>
+        </button>}
       </div>
+      <div role="tablist" className="grid grid-cols-2 border-2 border-ink rounded-[4px] overflow-hidden mb-4">
+        {(['machines', 'history'] as const).map((k, i) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => { if (selectMode) { setSelectMode(false); setSelected(new Set()); } switchTab(k); }}
+            className={`min-h-[var(--touch-cta)] text-[length:var(--text-body)] font-extrabold ${i > 0 ? 'border-l-2 border-ink' : ''} ${tab === k ? 'bg-ink text-on-brand' : 'bg-surface text-ink'}`}
+          >
+            {t(k === 'machines' ? 'my.tab_machines' : 'my.tab_history')}
+          </button>
+        ))}
+      </div>
+      {tab === 'history' ? (
+        records === null ? (
+          <div className="text-center text-muted text-body py-10">{t('common.loading')}</div>
+        ) : records.length === 0 ? (
+          <div className="ui-card ui-card-lg p-8 text-center">
+            <p className="text-muted text-body mb-4">{t('my.history_empty')}</p>
+            <Link href="/diagnose" className="ui-cta px-6 text-body">{t('account.new_diagnosis')}</Link>
+          </div>
+        ) : (
+          <HistoryList records={records} />
+        )
+      ) : (<>
       <p className="text-muted text-body mb-5">{t('ledger.subtitle')}</p>
 
       {!selectMode && (
@@ -284,6 +338,16 @@ export default function LedgerPage() {
         </div>
       )}
 
+      </>)}
+      {/* 메인 메뉴에서 뺀 도구들은 여기서 연다(시사출은 경로·데이터 그대로). */}
+      <div className="mt-8 border-t border-border pt-4">
+        <p className="text-[length:var(--text-label)] font-extrabold text-faint mb-1">{t('my.more_tools')}</p>
+        <div className="flex flex-wrap gap-x-5">
+          <Link href="/tryout" className="min-h-[var(--touch-min)] inline-flex items-center text-body font-bold text-brand-ink">{t('landing.tool_tryout_title')} ›</Link>
+          <Link href={locale === 'en' ? '/en/resins' : '/resins'} className="min-h-[var(--touch-min)] inline-flex items-center text-body font-bold text-brand-ink">{t('landing.tool_resins_title')} ›</Link>
+          <Link href={locale === 'en' ? '/en/guide' : '/guide'} className="min-h-[var(--touch-min)] inline-flex items-center text-body font-bold text-brand-ink">{t('footer.guide')} ›</Link>
+        </div>
+      </div>
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
 
       {/* 인쇄용 히든 렌더 — 화면 밖(-9999px)이지만 레이아웃/페인트는 정상 수행되어 html2canvas가 캡처 가능 */}

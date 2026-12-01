@@ -4,18 +4,10 @@ import { useState, useEffect } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useAuth } from '@/contexts/AuthContext';
 import AuthModal from '@/components/AuthModal';
-import HistoryList from '@/components/HistoryList';
-import { fetchServerHistory, fetchLedger, migrateLocalHistory, type HistoryRecord, type LedgerEntry } from '@/lib/history-sync';
+import Link from 'next/link';
+import { fetchLedger, type LedgerEntry } from '@/lib/history-sync';
 import { authHeaders } from '@/lib/supabase/authHeader';
 import { apiFetch } from '@/lib/apiBase';
-
-function loadLocalHistory(): HistoryRecord[] {
-  try {
-    return JSON.parse(localStorage.getItem('diagnoseHistory') || '[]');
-  } catch {
-    return [];
-  }
-}
 
 function ledgerKindLabel(kind: string, t: (k: string) => string): string {
   const label = t(`ledger.kind.${kind}`);
@@ -33,14 +25,12 @@ function formatLedgerDate(ts: string, locale: string) {
 export default function AccountPage() {
   const { t, locale } = useLocale();
   const { user, loading, credits, signOut } = useAuth();
-  const [records, setRecords] = useState<HistoryRecord[]>([]);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [authOpen, setAuthOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(true);
 
   async function handleDeleteAccount() {
     if (deleteText !== t('account.delete_confirm_placeholder')) return;
@@ -69,15 +59,9 @@ export default function AccountPage() {
     let cancelled = false;
     (async () => {
       if (user) {
-        // 첫 로그인 1회 이관(idempotent/flag) 후 서버 로드. 실패 시 localStorage 폴백.
-        await migrateLocalHistory(user.id);
-        const [server, led] = await Promise.all([fetchServerHistory(user.id), fetchLedger(user.id)]);
-        if (cancelled) return;
-        setRecords(server ?? loadLocalHistory());
-        setLedger(led);
+        const led = await fetchLedger(user.id);
+        if (!cancelled) setLedger(led);
       } else {
-        // 비로그인: 로컬 진단 기록 표시 안 함(신뢰/프라이버시, 공용 기기)
-        setRecords([]);
         setLedger([]);
       }
     })();
@@ -218,23 +202,12 @@ export default function AccountPage() {
         </div>
       )}
 
-      {/* ③ 진단 히스토리 — 섹션 접기(button-in-heading 아코디언 패턴).
-          로그인 상태에서만 섹션 자체를 렌더한다(공용 기기 프라이버시, ② 크레딧 카드와 동일 게이트) */}
+      {/* ③ 추정 기록은 "내 설비"로 옮겼다(3b, 2026-11-30). 여기선 바로가기만 둔다. */}
       {!loading && user && (
-        <>
-          <h2 className="mt-6 mb-3">
-            <button
-              type="button"
-              aria-expanded={historyOpen}
-              onClick={() => setHistoryOpen(v => !v)}
-              className="w-full flex items-center justify-between gap-2 min-h-[var(--touch-min)] text-left text-[length:var(--text-h3)] font-bold text-ink"
-            >
-              <span>{t('account.history')} ({records.length})</span>
-              <span className="text-faint text-sm font-normal shrink-0">{historyOpen ? '▲' : '▼'}</span>
-            </button>
-          </h2>
-          {historyOpen && <HistoryList records={records} />}
-        </>
+        <Link href="/ledger#history" className="mt-6 ui-card flex items-center justify-between gap-3 px-4 min-h-[var(--touch-cta)] hover:border-[var(--brand-border)] transition-colors">
+          <span className="font-bold text-ink text-body">{t('account.history')}</span>
+          <span className="text-brand-ink font-bold text-body shrink-0">{t('my.history_link')} ›</span>
+        </Link>
       )}
 
       {/* 하단 sticky — 새로 추정 */}

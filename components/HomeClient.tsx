@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { isNativeApp } from '@/lib/platform';
@@ -44,7 +45,14 @@ export default function HomeClient({ notes }: { notes: HomeNoteCard[] }) {
   // (정적 export 프리렌더 시점엔 네이티브 브릿지가 없어 native=false로 시작, 마운트 후 재평가).
   // 앱 로그아웃 홈·로그인 홈은 현행 그대로(진우 확정 2) — 아래 두 분기는 무변경.
   const [native, setNative] = useState(false);
-  useEffect(() => { setNative(isNativeApp()); }, []);
+  // 3b(2026-11-30): 앱의 홈은 추정 입력 화면이다. 앱에서 '/'로 오면(실행·로그인 복귀·로고) 바로 /diagnose로 보낸다.
+  // 웹 홈(랜딩·로그인 홈)은 그대로.
+  const router = useRouter();
+  useEffect(() => {
+    const n = isNativeApp();
+    setNative(n);
+    if (n) router.replace('/diagnose');
+  }, [router]);
   // 로그아웃 랜딩 하단 스티키 CTA(UX audit B2) — 히어로를 가리지 않게 일정 스크롤 이후에만 노출.
   // setState는 같은 값이면 리렌더를 건너뛰므로 스크롤마다 호출해도 부담 없다.
   const [showStickyCta, setShowStickyCta] = useState(false);
@@ -70,6 +78,7 @@ export default function HomeClient({ notes }: { notes: HomeNoteCard[] }) {
     || user?.email?.split('@')[0]
     || '';
 
+  if (native) return null; // 앱: /diagnose로 이동 중
   // 웹 + 로그아웃만 새 애플식 랜딩. 로그인(웹/앱 공통)·앱 로그아웃은 아래 기존 JSX 그대로(진우 확정 2).
   if (!user && !native) {
     return (
@@ -163,7 +172,7 @@ export default function HomeClient({ notes }: { notes: HomeNoteCard[] }) {
           {/* 최근 추정 → /history. 기존 "전체 기록 보기"(history.view_all) 패턴 재사용 — 단,
               라이브 건수 표시는 이 컴포넌트에 없던 신규 데이터 페칭이 필요해(가드: 로직·데이터
               무변경) 넣지 않음. 카운트가 꼭 필요하면 후속 mandate로 서버 컴포넌트 prop 전달 검토. */}
-          <Link href="/history" className="ui-card mt-3 flex items-center justify-between px-4 py-3.5 hover:border-[var(--brand-border)] transition-colors">
+          <Link href="/ledger#history" className="ui-card mt-3 flex items-center justify-between px-4 py-3.5 hover:border-[var(--brand-border)] transition-colors">
             <span className="font-bold text-ink text-body">{t('account.history')}</span>
             <span className="text-brand font-bold text-body">{t('history.view_all')} →</span>
           </Link>
