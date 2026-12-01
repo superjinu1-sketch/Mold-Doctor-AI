@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { isNativeApp } from '@/lib/platform';
 import { en as enMessages } from '@/messages/en';
 import AuthModal from './AuthModal';
-import { setAuthReturn } from '@/lib/authReturn';
+import { setAuthReturn, clearAuthReturn } from '@/lib/authReturn';
 import Logo from './Logo';
 
 // 앱 WebView에서 구글 프로필 이미지가 referrer 정책 위반으로 거부되는 경우를 대비한 폴백 아바타
@@ -45,6 +45,8 @@ export default function Navbar() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const { locale, setLocale, t } = useLocale();
   const { user, loading, signOut, credits } = useAuth();
+  const userRef = useRef(user);
+  useEffect(() => { userRef.current = user; }, [user]);
   const pathname = usePathname();
   // 웹 로그아웃 랜딩 전용 네비 variant(homepage-revamp-web-v1) — 전역 교체가 아니라 이 조건(홈·웹·
   // 로그아웃)에서만 데스크톱 행을 프로스티드+앵커링크로 바꾼다. 모바일은 기존 햄버거 패턴 그대로
@@ -110,8 +112,15 @@ export default function Navbar() {
   // 상단 로그인 버튼도 지금 화면을 기억해 로그인 후 그 화면으로 돌아온다(예: 폼을 채운 /diagnose).
   // 예전엔 홈으로 떨어져 사용자가 '입력한 게 사라졌다'고 느꼈다(실사용 테스트 12/1).
   const openAuth = () => {
+    // 홈('/')에서 열면 예전에 남은 경로를 지워 홈으로 돌아오게 한다.
     if (typeof window !== 'undefined' && pathname && pathname !== '/') setAuthReturn(pathname + window.location.hash);
+    else clearAuthReturn();
     setAuthModalOpen(true);
+  };
+  // OAuth는 창을 닫지 않고 페이지를 떠난다. 창이 닫혔는데 로그인 안 됐으면 복귀 경로를 지운다.
+  const closeAuth = () => {
+    setAuthModalOpen(false);
+    setTimeout(() => { if (!userRef.current) clearAuthReturn(); }, 1500);
   };
   const email = user?.email ?? '';
   const shortEmail = email.length > 18 ? email.slice(0, 16) + '…' : email;
@@ -404,7 +413,7 @@ export default function Navbar() {
       {/* Spacer — 네비바 실제 높이(콘텐츠 h-14 + safe-area)만큼 문서 흐름에 공간 확보 */}
       <div className="h-[calc(3.5rem+env(safe-area-inset-top,var(--safe-area-inset-top,0px)))]" />
 
-      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+      <AuthModal open={authModalOpen} onClose={closeAuth} />
     </>
   );
 }

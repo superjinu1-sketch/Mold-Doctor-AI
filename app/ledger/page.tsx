@@ -54,6 +54,9 @@ export default function LedgerPage() {
     setTab(next);
     try { history.replaceState(null, '', next === 'history' ? '#history' : window.location.pathname); } catch { /* ignore */ }
   };
+  // 계정이 바뀌거나 로그아웃하면 이전 사람의 기록을 비운다(공용 기기에서 다음 사람에게 보이지 않게).
+  const userId = user?.id ?? null;
+  useEffect(() => { setRecords(null); }, [userId]);
   useEffect(() => {
     if (tab !== 'history' || !user || records) return;
     let cancelled = false;

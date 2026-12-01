@@ -29,3 +29,8 @@ export function consumeAuthReturn(fallback = '/'): string {
     return fallback;
   }
 }
+
+/** 저장된 복귀 경로를 지운다(로그인 창을 그냥 닫았거나, 홈에서 로그인할 때). */
+export function clearAuthReturn(): void {
+  try { sessionStorage.removeItem(KEY); } catch { /* ignore */ }
+}

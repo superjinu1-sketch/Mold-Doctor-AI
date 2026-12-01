@@ -70,3 +70,21 @@ test('causeLevel and shortCause', () => {
   assert.equal(shortCause('Gas from residual moisture, consistent with the intermittent pattern'), 'Gas from residual moisture');
   assert.equal(shortCause('수분, 기타'), '수분, 기타');
 });
+
+test('review fixes: thousands separators, deltas, weak "이상" wording', () => {
+  assert.deepEqual(parseSettingValue('1,200 bar'), { lo: 1200, hi: 1200, unit: 'bar' });
+  assert.deepEqual(parseSettingValue('15,000 psi'), { lo: 15000, hi: 15000, unit: 'psi' });
+  assert.equal(buildGauge('1,200 bar', '900~1000 bar', '', 'down')?.from, 1200);
+  assert.equal(parseSettingValue('+10°C'), null);
+  assert.equal(parseSettingValue('-5%'), null);
+  assert.equal(parseSettingValue('±2mm'), null);
+  assert.equal(parseSettingValue('10°C 상향'), null);
+  assert.equal(parseSettingValue('5 bar increase'), null);
+  assert.equal(buildGauge('250°C', '+10°C', '', 'up'), null);
+  // "260°C 이상 유지 필요"는 지킬 값, 진짜 한계는 "290°C 초과 … 주의"
+  const g = buildGauge('240°C', '250~300°C', '260°C 이상 유지 필요, 290°C 초과 시 열분해 주의', 'up')!;
+  assert.deepEqual([g.targetLo, g.targetHi], [250, 290]);
+  assert.deepEqual(g.caution, { lo: 290, hi: 300 });
+  // 약한 표현도 주의 말과 같은 구절이면 한계
+  assert.deepEqual(parseCautionThreshold('80bar 이상이면 플래시 주의', 'bar'), { v: 80, side: 'upper' });
+});

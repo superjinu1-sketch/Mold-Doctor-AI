@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchServerHistory, updateResolution, type HistoryRecord } from '@/lib/history-sync';
+import { cancelOutcomeReminder } from '@/lib/outcomeReminder';
 import { requestInAppReviewIfEligible } from '@/lib/inAppReview';
 
 const DISMISS_KEY = 'molddoctor_outcome_nudge_dismissed';
@@ -76,6 +77,7 @@ export default function OutcomeNudge() {
         localStorage.setItem('diagnoseHistory', JSON.stringify(history));
       }
     } catch { /* ignore */ }
+    void cancelOutcomeReminder(record.id); // 기록했으니 다음 날 알림은 필요 없다(앱)
     if (user) await updateResolution(record.id, user.id, { resolved: status, resolvedAt });
     if (status === 'solved') void requestInAppReviewIfEligible();
     setBusy(false);

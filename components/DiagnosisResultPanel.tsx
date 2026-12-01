@@ -438,10 +438,12 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
   const [remindMsg, setRemindMsg] = useState('');
   const [remindOk, setRemindOk] = useState(false);
   useEffect(() => {
-    const ok = remindersSupported() && !!recordId && !result.is_demo;
+    // 이미 결과를 기록한 추정(기록에서 다시 연 경우)에는 알림을 권하지 않는다.
+    const resolved = !!(result as { resolved?: unknown }).resolved;
+    const ok = remindersSupported() && !!recordId && !result.is_demo && !resolved;
     setRemindOk(ok);
     if (ok) void pendingReminderAt(recordId).then(setRemindAt);
-  }, [recordId, result.is_demo]);
+  }, [recordId, result]);
   const fmtRemind = (d: Date) => locale === 'en'
     ? `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:00`
     : `${d.getMonth() + 1}/${d.getDate()} 오전 ${d.getHours()}시`;
@@ -811,7 +813,7 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
           {t('summary.pdf_btn')}
         </button>
       </div>
-      {shareMsg && <p role="status" className="-mt-2 text-[length:var(--text-label)] text-muted">{shareMsg}</p>}
+      {shareMsg && <p role="status" className="-mt-2 text-[length:var(--text-body)] text-muted">{shareMsg}</p>}
       {remindOk && (
         remindAt ? (
           <div role="status" className="flex items-center gap-2 border border-[var(--ok-border)] bg-[var(--ok-bg)] rounded-[4px] pl-3 pr-1">
@@ -830,7 +832,7 @@ export default function DiagnosisResultPanel({ result, onSavePDF, round = 1, fol
               </svg>
               {t('remind.cta')}
             </button>
-            {remindMsg && <p role="status" className="mt-1 text-[length:var(--text-label)] text-muted">{remindMsg}</p>}
+            {remindMsg && <p role="status" className="mt-1 text-[length:var(--text-body)] text-muted">{remindMsg}</p>}
           </div>
         )
       )}

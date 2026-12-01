@@ -23,7 +23,9 @@ export default function OutcomeReminderBridge() {
           if (rec) {
             sessionStorage.setItem('molddoctor_restore', JSON.stringify(rec));
             sessionStorage.setItem(OPEN_RECORD_SS_KEY, '1');
-            router.push('/diagnose');
+            // 앱 홈이 /diagnose라 이미 그 화면이면 router.push는 다시 마운트하지 않아 복원을 못 읽는다 → 새로 연다.
+            if (window.location.pathname.startsWith('/diagnose')) window.location.replace(window.location.pathname);
+            else router.push('/diagnose');
             return;
           }
         } catch { /* 기록을 못 읽으면 목록으로 */ }

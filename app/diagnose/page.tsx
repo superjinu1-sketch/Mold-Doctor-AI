@@ -27,7 +27,7 @@ import { useCoarsePointer } from '@/lib/useCoarsePointer';
 import { requestInAppReviewIfEligible } from '@/lib/inAppReview';
 import OutcomeNudge from '@/components/OutcomeNudge';
 import { getGuideDefectById } from '@/lib/defectGuide';
-import { setAuthReturn } from '@/lib/authReturn';
+import { setAuthReturn, clearAuthReturn } from '@/lib/authReturn';
 
 // --- Types ---
 interface ImageFile {
@@ -460,14 +460,15 @@ function DiagnoseContent() {
       if (isPreset) { setResinType(input.resinType); setCustomResin(''); }
       else { setResinType('기타 (직접 입력)'); setCustomResin(input.resinType); }
     }
+    // 출처 조건으로 통째로 바꾼다: 출처에 없는 칸은 기본값으로 비워, 이전 설비의 충전재·금형 값이 섞이지 않게 한다.
     const ri = input.resinInfo ?? {};
-    if (ri.filler) setFiller(ri.filler);
-    if (ri.fillerContent) setFillerContent(ri.fillerContent);
-    if (ri.flameRetardant) setFlameRetardant(ri.flameRetardant);
-    if (ri.flameRetardantThickness) setFlameRetardantThickness(ri.flameRetardantThickness);
-    if (ri.flameRetardantType) setFlameRetardantType(ri.flameRetardantType);
-    if (ri.resinDetail) setResinDetail(ri.resinDetail);
-    if (ri.resinGrade) setResinGrade(ri.resinGrade);
+    setFiller(ri.filler || '없음');
+    setFillerContent(ri.fillerContent || '');
+    setFlameRetardant(ri.flameRetardant || '없음');
+    setFlameRetardantThickness(ri.flameRetardantThickness || '미입력');
+    setFlameRetardantType(ri.flameRetardantType || '해당없음');
+    setResinDetail(ri.resinDetail || '');
+    setResinGrade(ri.resinGrade || '');
     // 셋팅은 섞지 않고 통째로 바꾼다(다른 설비 값이 남으면 엉뚱한 조합이 된다). 압력 단위는 출처 값 우선.
     setSettings(prev => {
       const next = { ...prev };
@@ -479,17 +480,17 @@ function DiagnoseContent() {
       for (const k of Object.keys(next) as (keyof typeof next)[]) next[k] = (k === 'dryerType' || k === 'valveGate' || k === 'colorType') ? '없음' : '';
       return { ...next, ...(input.advSettings ?? {}) } as typeof prev;
     });
-    if (input.tempUnit) setTempUnit(input.tempUnit);
+    setTempUnit(input.tempUnit ?? 'C'); // 단위가 없는 출처 값은 °C로 저장된 것
     const mi = input.moldInfo ?? {};
-    if (mi.moldType) setMoldType(mi.moldType);
-    if (mi.gateType) setGateType(mi.gateType);
-    if (mi.cavities) setCavities(mi.cavities);
-    if (mi.runnerType) setRunnerType(mi.runnerType);
+    setMoldType(mi.moldType || '');
+    setGateType(mi.gateType || '');
+    setCavities(mi.cavities || '');
+    setRunnerType(mi.runnerType || '');
     const pi = input.productInfo ?? {};
-    if (pi.weight) setWeight(pi.weight);
-    if (pi.wallThicknessMin) setWallThicknessMin(pi.wallThicknessMin);
-    if (pi.wallThicknessMax) setWallThicknessMax(pi.wallThicknessMax);
-    if (pi.notes) setProductNotes(pi.notes);
+    setWeight(pi.weight || '');
+    setWallThicknessMin(pi.wallThicknessMin || '');
+    setWallThicknessMax(pi.wallThicknessMax || '');
+    setProductNotes(pi.notes || '');
     setExtractedFields(new Set());
     setFieldError(null);
     setReuseApplied({
@@ -1446,6 +1447,7 @@ function DiagnoseContent() {
     setTimeout(() => {
       if (!userRef.current) {
         try { sessionStorage.removeItem(PENDING_SUBMIT_KEY); } catch { /* ignore */ }
+        clearAuthReturn(); // 로그인 없이 닫았으면 복귀 경로도 지운다(다음 로그인에 엉뚱한 화면으로 가지 않게)
       }
     }, 1500);
   };
@@ -2184,7 +2186,7 @@ function DiagnoseContent() {
                       type="text"
                       inputMode="decimal"
                       aria-label={label}
-                      className={`w-[68px] min-h-[var(--touch-min)] px-1.5 rounded-[3px] border text-right font-mono text-[length:var(--text-num)] font-bold text-ink placeholder:text-border-strong focus:outline-none focus:ring-2 focus:ring-brand ${extractedFields.has(key) ? 'bg-brand-tint border-[var(--brand-border)]' : 'bg-surface-sunken border-border'}`}
+                      className={`w-[68px] min-h-[var(--touch-min)] px-1.5 rounded-[3px] border text-right font-mono text-[length:var(--text-num)] font-bold text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-brand ${extractedFields.has(key) ? 'bg-brand-tint border-[var(--brand-border)]' : 'bg-surface-sunken border-border'}`}
                       placeholder="—"
                       value={settings[key as keyof typeof settings]}
                       onChange={(e) => setSetting(key, e.target.value)}

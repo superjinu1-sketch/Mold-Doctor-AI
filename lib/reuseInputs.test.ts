@@ -49,4 +49,9 @@ test('machineSources splits advanced keys and skips machines without a standard'
   assert.equal(out[0].sub, 'PA66 · A금형');
   assert.deepEqual(out[0].input.settings, { nozzleTemp: '280' });
   assert.deepEqual(out[0].input.advSettings, { backPressure: '8' });
+  assert.equal(out[0].input.tempUnit, 'C');
+  const f = machineSources([{ id: 'm3', name: 'F', current: { resin: 'PC', mold_name: null, item_name: null, settings: { nozzleTemp: '540', tempUnit: 'F' } } }], []);
+  assert.equal(f[0].input.tempUnit, 'F');
+  assert.equal('tempUnit' in f[0].input.settings!, false);
+  assert.equal(f[0].filled, 1);
 });

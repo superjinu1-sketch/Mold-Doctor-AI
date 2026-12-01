@@ -28,11 +28,17 @@ function normUnit(u: string): string {
  * "5 MPa" → {5,5,'MPa'}, "8~12 MPa" → {8,12,'MPa'}, "40~50% (게이트…)" → {40,50,'%'}.
  * 숫자가 맨 앞(접두 3자 이내, 예: "약 ")에 있어야 한다. "제습식 건조기 80°C, 4~6hr"처럼 글 속 숫자는 읽지 않는다.
  */
+// "+10°C", "±5", "10°C 상향"처럼 바꿀 양(증감)을 말하는 값은 목표값이 아니다 — 눈금에 찍으면 250→10°C처럼 거꾸로 읽힌다.
+const DELTA_PREFIX_RE = /[+±↑↓]|증가|감소|상향|하향/;
+const DELTA_SUFFIX_RE = /^\s*(?:증가|감소|상향|하향|올림|올리|낮춤|낮추|인상|인하|더|up\b|down\b|increase|decrease|higher|lower|more|less)/i;
+
 export function parseSettingValue(text: string | undefined | null): ParsedValue | null {
   if (!text) return null;
-  const s = String(text).trim();
+  // 천 단위 쉼표("1,200 bar")를 먼저 없앤다. 안 그러면 1로 읽힌다.
+  const s = String(text).trim().replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
   const m = FIRST_NUM_RE.exec(s);
   if (!m || m.index > 3) return null;
+  if (m[1].startsWith('-') || DELTA_PREFIX_RE.test(s.slice(0, m.index))) return null; // 셋팅값은 음수가 아니다 → 증감 표기
   let lo = Number(m[1]);
   let hi = lo;
   let rest = s.slice(m.index + m[0].length);
@@ -45,6 +51,7 @@ export function parseSettingValue(text: string | undefined | null): ParsedValue 
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null;
   if (hi < lo) [lo, hi] = [hi, lo];
   const u = UNIT_RE.exec(rest);
+  if (DELTA_SUFFIX_RE.test(u ? rest.slice(u[0].length) : rest)) return null; // "10°C 상향" = 증감
   let unit = u ? normUnit(u[1]) : '';
   if (!unit && r) {
     // "8 MPa ~ 12" 형태: 첫 숫자 바로 뒤 단위
@@ -68,21 +75,41 @@ export interface Gauge {
   labels: { v: number; kind: 'from' | 'target' | 'caution' | 'end' }[];
 }
 
-/** 주의 문구에서 권장 범위 안쪽의 경계값을 찾는다. "10MPa 초과 주의" → {v:10, side:'upper'} */
-export function parseCautionThreshold(risk: string | undefined | null, unit: string): { v: number; side: 'upper' | 'lower' } | null {
-  if (!risk) return null;
-  const s = String(risk);
-  const unitPart = '\\s*(kgf\\/cm[²2]|°C|℃|°F|℉|MPa|bar|psi|%|mm\\/s|mm|rpm)?\\s*';
-  const after = new RegExp(`${NUM}${unitPart}(초과|이상|넘|above|over|or more)`, 'i').exec(s);
-  const afterLow = new RegExp(`${NUM}${unitPart}(미만|이하|below|under|or less)`, 'i').exec(s);
-  const before = /(above|over|exceed(?:ing|s)?|beyond|more than)\s*(-?\d+(?:\.\d+)?)\s*(kgf\/cm[²2]|°C|℃|°F|℉|MPa|bar|psi|%|mm\/s|mm|rpm)?/i.exec(s);
-  const beforeLow = /(below|under|less than)\s*(-?\d+(?:\.\d+)?)\s*(kgf\/cm[²2]|°C|℃|°F|℉|MPa|bar|psi|%|mm\/s|mm|rpm)?/i.exec(s);
+const CAUTION_UNIT = '(kgf\\/cm[²2]|°C|℃|°F|℉|MPa|bar|psi|%|mm\\/s|mm|rpm)';
+// 강한 표현(초과·미만·above·below…)은 그 자체로 한계. 약한 표현(이상·이하·or more…)은 "260°C 이상 유지"처럼
+// 지켜야 할 값일 때가 많아, 같은 구절에 주의·위험류 말이 있을 때만 한계로 본다.
+const WARN_WORD_RE = /주의|위험|금지|우려|발생|열화|분해|파단|플래시|버\s|버$|불량|변색|탄화|risk|avoid|caution|warn|danger|cause|degrad/i;
+
+export interface CautionThreshold { v: number; side: 'upper' | 'lower' }
+
+/** 주의 문구 속 모든 한계값 후보(문장 순서). 단위가 다르면 뺀다. */
+export function parseCautionThresholds(risk: string | undefined | null, unit: string): CautionThreshold[] {
+  if (!risk) return [];
+  const out: CautionThreshold[] = [];
   const ok = (u?: string) => !u || !unit || normUnit(u) === unit;
-  if (after && ok(after[2])) return { v: Number(after[1]), side: 'upper' };
-  if (before && ok(before[3])) return { v: Number(before[2]), side: 'upper' };
-  if (afterLow && ok(afterLow[2])) return { v: Number(afterLow[1]), side: 'lower' };
-  if (beforeLow && ok(beforeLow[3])) return { v: Number(beforeLow[2]), side: 'lower' };
-  return null;
+  for (const clause of String(risk).split(/[,;，、\n]|(?:\s+(?:and|그리고)\s+)/)) {
+    const warn = WARN_WORD_RE.test(clause);
+    const re = new RegExp(
+      `${NUM}\\s*${CAUTION_UNIT}?\\s*(초과|미만|넘|이상|이하|above|over|or more|below|under|or less)` +
+      `|(above|over|exceed(?:ing|s)?|beyond|more than|below|under|less than)\\s*${NUM}\\s*${CAUTION_UNIT}?`,
+      'gi');
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(clause))) {
+      const [v, u, kw] = m[1] !== undefined ? [m[1], m[2], m[3]] : [m[5], m[6], m[4]];
+      const k = kw.toLowerCase();
+      const weak = k === '이상' || k === '이하' || k === 'or more' || k === 'or less';
+      if (weak && !warn) continue;
+      if (!ok(u)) continue;
+      const lower = /미만|이하|below|under|less/.test(k);
+      out.push({ v: Number(v), side: lower ? 'lower' : 'upper' });
+    }
+  }
+  return out;
+}
+
+/** 첫 한계값(호환용). "10MPa 초과 주의" → {v:10, side:'upper'} */
+export function parseCautionThreshold(risk: string | undefined | null, unit: string): CautionThreshold | null {
+  return parseCautionThresholds(risk, unit)[0] ?? null;
 }
 
 function niceStep(raw: number): number {
@@ -112,8 +139,9 @@ export function buildGauge(current: string | undefined, recommended: string | un
   let targetLo = r.lo;
   let targetHi = r.hi;
   let caution: Gauge['caution'] = null;
-  const th = parseCautionThreshold(risk, unit);
-  if (th && th.v > r.lo && th.v < r.hi) {
+  // 권장 범위 안쪽에 떨어지는 첫 한계값만 주의 구간으로 쓴다.
+  const th = parseCautionThresholds(risk, unit).find((x) => x.v > r.lo && x.v < r.hi);
+  if (th) {
     if (th.side === 'upper') { targetHi = th.v; caution = { lo: th.v, hi: r.hi }; }
     else { targetLo = th.v; caution = { lo: r.lo, hi: th.v }; }
   }

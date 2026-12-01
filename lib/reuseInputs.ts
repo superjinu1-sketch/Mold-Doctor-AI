@@ -41,7 +41,7 @@ function pickStrings(o: unknown): Record<string, string> {
 
 function countFilled(s?: Record<string, string>, a?: Record<string, string>): number {
   const n = (o?: Record<string, string>) =>
-    Object.entries(o ?? {}).filter(([k, v]) => k !== 'pressureUnit' && v && v !== '없음').length;
+    Object.entries(o ?? {}).filter(([k, v]) => k !== 'pressureUnit' && k !== 'tempUnit' && v && v !== '없음').length;
   return n(s) + n(a);
 }
 
@@ -125,6 +125,9 @@ export function machineSources(machines: MachineCurrentLike[], advKeys: readonly
     const all = pickStrings(c.settings);
     const settings: Record<string, string> = {};
     const advSettings: Record<string, string> = {};
+    // 작업표준은 온도 단위를 셋팅 안(tempUnit)에 둔다. 셋팅 칸이 아니므로 따로 꺼낸다(없으면 °C).
+    const tempUnit: 'C' | 'F' = all.tempUnit === 'F' ? 'F' : 'C';
+    delete all.tempUnit;
     for (const [k, v] of Object.entries(all)) (adv.has(k) ? advSettings : settings)[k] = v;
     const filled = countFilled(settings, advSettings);
     if (!c.resin && filled === 0) continue;
@@ -133,7 +136,7 @@ export function machineSources(machines: MachineCurrentLike[], advKeys: readonly
       kind: 'machine',
       title: m.name,
       sub: [c.resin?.replace(/\s*\(.*\)\s*$/, ''), c.mold_name, c.item_name].filter(Boolean).join(' · '),
-      input: { resinType: c.resin ?? undefined, settings, advSettings },
+      input: { resinType: c.resin ?? undefined, settings, advSettings, tempUnit },
       filled,
     });
   }
