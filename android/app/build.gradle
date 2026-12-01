@@ -36,7 +36,10 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
+            // Play 'DEX 코드 최적화' 경고(난독화 4%, 기한 2027-02) 대응으로 R8 축소·난독화를 켠다(1.5.5).
+            // 리소스 축소(shrinkResources)는 켜지 않는다: 알림 아이콘처럼 이름(문자열)으로만 찾는 리소스가 지워질 수 있다.
+            // 매핑 파일은 AAB 안에 같이 들어가 Play 비정상 종료 보고서가 원래 이름으로 보인다.
+            minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : null
         }
