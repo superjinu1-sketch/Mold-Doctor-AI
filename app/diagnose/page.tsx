@@ -433,16 +433,16 @@ function DiagnoseContent() {
     const demoSummaries = [SAMPLE_DEMO_RESULT.summary, SAMPLE_DEMO_RESULT_EN.summary];
     let local: Record<string, unknown>[] = [];
     try { local = JSON.parse(localStorage.getItem('diagnoseHistory') || '[]'); } catch { /* ignore */ }
+    // 로그아웃 상태에서는 칩을 보이지 않는다(공용 기기 프라이버시 — '지난 기록' 배너·마이페이지와 같은 원칙).
+    if (!user) { setReuseSources([]); return () => { alive = false; }; }
     const recentLocal = recentSources(local, locale, { demoSummaries });
     setReuseSources(recentLocal);
-    if (user) {
-      (async () => {
-        const [machines, server] = await Promise.all([listMachinesWithCurrent(user.id), fetchRecentInputs(user.id, 15)]);
-        if (!alive) return;
-        const recents = server && server.length > 0 ? recentSources(server, locale, { demoSummaries }) : recentLocal;
-        setReuseSources([...machineSources(machines, ADV_SETTING_KEYS, 3), ...recents].slice(0, 5));
-      })().catch(() => { /* 조회 실패 — 로컬 기록만 */ });
-    }
+    (async () => {
+      const [machines, server] = await Promise.all([listMachinesWithCurrent(user.id), fetchRecentInputs(user.id, 15)]);
+      if (!alive) return;
+      const recents = server && server.length > 0 ? recentSources(server, locale, { demoSummaries }) : recentLocal;
+      setReuseSources([...machineSources(machines, ADV_SETTING_KEYS, 3), ...recents].slice(0, 5));
+    })().catch(() => { /* 조회 실패 — 로컬 기록만 */ });
     return () => { alive = false; };
   }, [user, locale]);
   const applyReuse = (title: string, input: ReusableInput) => {
@@ -548,7 +548,8 @@ function DiagnoseContent() {
     return { key, label: t(`form.k_${key}`), placeholder: unit };
   });
   const COMMON_RESINS = ['PP', 'ABS', 'PC', 'PA66', 'PA6', 'POM(아세탈)', 'PBT', 'PC/ABS'];
-  const resinChips = Array.from(new Set([...recentResins, ...COMMON_RESINS])).slice(0, 8);
+  // 최근 수지 칩도 로그인했을 때만(공용 기기 프라이버시).
+  const resinChips = Array.from(new Set([...(user ? recentResins : []), ...COMMON_RESINS])).slice(0, 8);
   const resinLabel = (opt: string) => (opt === '기타 (직접 입력)' ? t('resin.custom_option') : locale === 'en' ? (RESIN_OPTION_EN_LABEL[opt] ?? opt) : opt);
   const showResinList = resinListOpen || (!!resinType && !resinChips.includes(resinType));
 
