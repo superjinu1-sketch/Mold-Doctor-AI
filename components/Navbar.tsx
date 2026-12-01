@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { isNativeApp } from '@/lib/platform';
 import { en as enMessages } from '@/messages/en';
 import AuthModal from './AuthModal';
+import { setAuthReturn } from '@/lib/authReturn';
 import Logo from './Logo';
 
 // 앱 WebView에서 구글 프로필 이미지가 referrer 정책 위반으로 거부되는 경우를 대비한 폴백 아바타
@@ -106,6 +107,12 @@ export default function Navbar() {
         { href: '/pricing', label: nt('nav.pricing') },
       ];
   const isActive = (href: string) => !!pathname && (pathname === href || pathname.startsWith(href + '/'));
+  // 상단 로그인 버튼도 지금 화면을 기억해 로그인 후 그 화면으로 돌아온다(예: 폼을 채운 /diagnose).
+  // 예전엔 홈으로 떨어져 사용자가 '입력한 게 사라졌다'고 느꼈다(실사용 테스트 12/1).
+  const openAuth = () => {
+    if (typeof window !== 'undefined' && pathname && pathname !== '/') setAuthReturn(pathname + window.location.hash);
+    setAuthModalOpen(true);
+  };
   const email = user?.email ?? '';
   const shortEmail = email.length > 18 ? email.slice(0, 16) + '…' : email;
   const avatarUrl = user?.user_metadata?.avatar_url as string | undefined;
@@ -159,7 +166,7 @@ export default function Navbar() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuthModalOpen(true)}
+                  onClick={() => openAuth()}
                   className="text-sm text-muted hover:text-ink transition-colors"
                 >
                   {t('landing.web_nav_login')}
@@ -207,7 +214,7 @@ export default function Navbar() {
               {!loading && !user && (
                 <button
                   type="button"
-                  onClick={() => setAuthModalOpen(true)}
+                  onClick={() => openAuth()}
                   className="min-h-[44px] flex items-center gap-2 bg-surface hover:bg-surface-sunken text-ink border border-border-strong shadow-sm px-4 rounded-full text-sm font-semibold transition-colors"
                 >
                   {t('auth.login')}
@@ -286,7 +293,7 @@ export default function Navbar() {
               {!loading && !user && (
                 <button
                   type="button"
-                  onClick={() => setAuthModalOpen(true)}
+                  onClick={() => openAuth()}
                   className="min-h-[44px] flex items-center gap-1.5 bg-brand text-on-brand px-3.5 rounded-full text-sm font-bold transition-colors hover:bg-brand-ink shrink-0"
                 >
                   {t('auth.login')}
@@ -353,7 +360,7 @@ export default function Navbar() {
               {!loading && !user && (
                 <button
                   type="button"
-                  onClick={() => { setAuthModalOpen(true); setMenuOpen(false); }}
+                  onClick={() => { openAuth(); setMenuOpen(false); }}
                   className="mt-2 flex items-center justify-center gap-2 bg-surface text-ink border border-border-strong shadow-sm px-4 py-3 rounded-full font-bold text-sm min-h-[44px]"
                 >
                   {t('auth.login')}

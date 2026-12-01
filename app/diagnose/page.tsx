@@ -440,7 +440,11 @@ function DiagnoseContent() {
     (async () => {
       const [machines, server] = await Promise.all([listMachinesWithCurrent(user.id), fetchRecentInputs(user.id, 15)]);
       if (!alive) return;
-      const recents = server && server.length > 0 ? recentSources(server, locale, { demoSummaries }) : recentLocal;
+      // 서버 기록 + 이 기기에만 있는 기록(예전 로컬 전용)을 합쳐 최신순으로. 같은 id는 서버 것을 쓴다.
+      const seenIds = new Set((server ?? []).map((r) => String(r.id)));
+      const merged = [...(server ?? []), ...local.filter((r) => !seenIds.has(String(r.id)))]
+        .sort((a, b) => String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? '')));
+      const recents = recentSources(merged, locale, { demoSummaries });
       setReuseSources([...machineSources(machines, ADV_SETTING_KEYS, 3), ...recents].slice(0, 5));
     })().catch(() => { /* 조회 실패 — 로컬 기록만 */ });
     return () => { alive = false; };
