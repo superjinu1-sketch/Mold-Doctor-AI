@@ -1,7 +1,7 @@
-// 앱(Capacitor)에서 파일 내보내기: 앱 화면(WebView)에는 '다운로드'가 없어 웹 방식(a[download], jsPDF.save)이
-// 실패한다(1.5.5 실기기 테스트 'PDF 저장 중 오류'). 앱에서는 파일을 앱 캐시에 쓰고 휴대폰 공유 창을 연다
-// → 사용자가 파일 앱·카카오톡·메일 등으로 저장/전송. 웹에서는 이 모듈을 쓰지 않는다(호출부가 isNativeApp으로 분기).
-import { isNativeApp } from '@/lib/platform';
+// 앱(Capacitor)에서 파일 내보내기. iOS 앱 화면(WKWebView)에는 '다운로드'가 없어 웹 방식(jsPDF.save)이 실패한다
+// (1.5.5 iPhone 테스트 'PDF 저장 중 오류'). 그때는 파일을 앱 캐시에 쓰고 휴대폰 공유 창을 연다
+// → 파일 앱·카카오톡·메일 등으로 저장/전송. 이미지 공유는 안드로이드 WebView에 웹 공유가 없어 앱 전체가 이 길을 쓴다.
+import { isIosApp } from '@/lib/platform';
 
 export type NativeShareResult = 'shared' | 'cancelled';
 
@@ -26,9 +26,12 @@ interface PdfLike {
   output: (type: 'datauristring') => string;
 }
 
-/** jsPDF 저장: 웹은 기존대로 내려받기, 앱은 공유 창. */
+/**
+ * jsPDF 저장: 웹·안드로이드 앱은 기존대로 저장(안드로이드 실기기에서 정상 확인, 12/1),
+ * iOS 앱은 WKWebView에 다운로드가 없어 실패하므로 공유 창으로 보낸다.
+ */
 export async function savePdf(pdf: PdfLike, filename: string, title: string): Promise<void> {
-  if (!isNativeApp()) {
+  if (!isIosApp()) {
     pdf.save(filename);
     return;
   }
