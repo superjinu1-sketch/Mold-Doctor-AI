@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Capacitor 전용 정적 export 빌드 — POST-only API route 7개 + middleware.ts는
 // `output: 'export'`를 깨므로, 빌드 동안만 .cap-excluded/로 옆으로 치웠다가 무조건 원위치 복원한다.
-import { existsSync, renameSync, mkdirSync, rmdirSync } from 'fs';
+import { existsSync, renameSync, mkdirSync, rmdirSync, rmSync, statSync } from 'fs';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -77,6 +77,25 @@ if (buildFailed) {
   console.error('[build:cap] next build 실패.');
   process.exit(1);
 }
+
+// 앱에서는 쓰지 않는 웹 전용 미디어를 번들에서 뺀다(1.5.5, 다운로드 약 5MB 절감).
+// - media/machine-web.* · machine-poster.jpg: 웹 로그아웃 홈(LandingHero)에만 나오고, 앱은 '/'에서 바로 /diagnose로 간다.
+// - marketing/: 코드에서 참조하지 않는 외부 게시용 이미지. 웹(public/)에는 그대로 남는다.
+// 스토어 배지 SVG(media/*-badge.svg)는 남긴다.
+const WEB_ONLY = ['media/machine-web.mp4', 'media/machine-web.webm', 'media/machine-poster.jpg', 'marketing'];
+let freed = 0;
+for (const rel of WEB_ONLY) {
+  const p = join(root, 'out', rel);
+  if (!existsSync(p)) continue;
+  try {
+    const st = statSync(p);
+    freed += st.isDirectory() ? 0 : st.size;
+    rmSync(p, { recursive: true, force: true });
+  } catch (e) {
+    console.warn(`[build:cap] ${rel} 제거 실패(무시): ${e.message}`);
+  }
+}
+console.log(`[build:cap] 웹 전용 미디어 제거: ${WEB_ONLY.join(', ')} (파일 ${(freed / 1048576).toFixed(1)}MB + marketing/)`);
 
 const outDir = join(root, 'out');
 const outApiDir = join(root, 'out', 'api');
