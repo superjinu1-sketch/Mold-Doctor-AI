@@ -137,7 +137,8 @@ export default function Navbar() {
           <div className="flex items-center justify-between h-14">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2" aria-label="Mold Doctor">
-              <Logo size={28} wordClassName="text-sm" />
+              {/* 360px 폰에서 로그인 상태면 오른쪽 버튼 5개와 겹쳐 글자가 두 줄로 깨진다 → 좁은 화면에선 로고 마크만. */}
+              <Logo size={28} wordClassName={`text-sm whitespace-nowrap ${user ? 'max-[389px]:hidden' : ''}`} />
             </Link>
 
             {/* Desktop Nav — 랜딩 히어로(웹+로그아웃+홈)에서만 앵커링크 variant, 나머지는 기존 그대로 */}
@@ -283,11 +284,11 @@ export default function Navbar() {
             )}
 
             {/* Mobile right side */}
-            <div className="md:hidden flex items-center gap-1.5">
+            <div className="md:hidden flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={toggleLocale}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center gap-1 text-xs font-bold text-muted hover:text-ink bg-surface border border-border-strong hover:border-brand rounded-lg px-2.5 transition-colors"
+                className="shrink-0 whitespace-nowrap min-w-[44px] min-h-[44px] flex items-center justify-center gap-1 text-xs font-bold text-muted hover:text-ink bg-surface border border-border-strong hover:border-brand rounded-lg px-2.5 transition-colors"
                 aria-label={isEnRoute ? 'Switch language' : '언어 전환 / Switch language'}
               >
                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
