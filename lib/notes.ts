@@ -1,6 +1,6 @@
 // 영문 콘텐츠 축 B(/en/notes) 글 데이터 단일 소스. 본문은 진우 확정본 — 문구를 다듬지 않는다.
 // /en/about과 동일 원칙: 문법 교정·표현 개선·문장 병합 전부 금지.
-export type NoteDiagramId = 'cross-section' | 'flow' | 'weld-flow' | 'weld-section' | 'clamp-calc' | 'clamp-flow' | 'fr-paths' | 'fr-ppa-grades' | 'fr-barrel' | 'fr-levers' | 'fiber-float-fountain' | 'fiber-float-resins' | 'fiber-float-section' | 'nmt-pores' | 'nmt-families' | 'nmt-frame' | 'nmt-app-map' | 'nmt-cte' | 'nmt-resin-map' | 'nmt-freeze-race' | 'nmt-defect-tree' | 'flake-tilt' | 'metallic-split' | 'shortshot-split' | 'gf-cross-section' | 'settings-profile' | 'plateout-wipe-branch' | 'void-bubble-branch' | 'flow-tiger-branch' | 'gate-yellow-branch' | 'gas-burn-branch';
+export type NoteDiagramId = 'cross-section' | 'flow' | 'weld-flow' | 'weld-section' | 'clamp-calc' | 'clamp-flow' | 'fr-paths' | 'fr-ppa-grades' | 'fr-barrel' | 'fr-levers' | 'fiber-float-fountain' | 'fiber-float-resins' | 'fiber-float-section' | 'nmt-pores' | 'nmt-families' | 'nmt-frame' | 'nmt-app-map' | 'nmt-cte' | 'nmt-resin-map' | 'nmt-freeze-race' | 'nmt-defect-tree' | 'flake-tilt' | 'metallic-split' | 'shortshot-split' | 'gf-cross-section' | 'settings-profile' | 'plateout-wipe-branch' | 'void-bubble-branch' | 'flow-tiger-branch' | 'gate-yellow-branch' | 'gas-burn-branch' | 'cavity-seesaw-branch';
 
 export type NoteBlock =
   | { type: 'p'; text: string }
@@ -11,7 +11,7 @@ export type NoteBlock =
 // lib/notesDiagramSvg.ts(node:fs 사용, 서버 전용)가 이 타입을 가져다 쓴다 — 반대 방향(이 파일이
 // notesDiagramSvg.ts에서 import)이면 lib/notes.ts를 가져다 쓰는 클라이언트 컴포넌트(app/page.tsx)가
 // 번들러 설정에 따라 fs를 함께 끌고 들어올 위험이 있어 여기서 정의한다(notes-list-thumbnail-v1).
-export type NoteThumbId = 'splay-branch' | 'weld-strength' | 'clamp-window' | 'fr-corrosion' | 'fiber-float' | 'nmt-bond' | 'nmt-frame' | 'nmt-resin' | 'nmt-troubleshoot' | 'metallic-streak' | 'shortshot' | 'gf-warpage' | 'settings-sheet' | 'plateout-wipe' | 'void-bubble' | 'flow-tiger' | 'gate-yellow' | 'gas-burn';
+export type NoteThumbId = 'splay-branch' | 'weld-strength' | 'clamp-window' | 'fr-corrosion' | 'fiber-float' | 'nmt-bond' | 'nmt-frame' | 'nmt-resin' | 'nmt-troubleshoot' | 'metallic-streak' | 'shortshot' | 'gf-warpage' | 'settings-sheet' | 'plateout-wipe' | 'void-bubble' | 'flow-tiger' | 'gate-yellow' | 'gas-burn' | 'cavity-seesaw';
 
 export interface Note {
   slug: string;
@@ -29,6 +29,27 @@ const diagram = (id: NoteDiagramId): NoteBlock => ({ type: 'diagram', id });
 const image = (src: string, alt: string, caption?: string): NoteBlock => ({ type: 'image', src, alt, caption });
 
 export const NOTES: Note[] = [
+  {
+    slug: 'multi-cavity-flash-sink-seesaw',
+    title: "Drop the pack and it sinks, raise it and it flashes. Two cavities out of four.",
+    description: "On a four-cavity tool, two cavities flash. Drop the pack pressure and sinks show up, push it back up and the flash returns. That seesaw came up again and again in real estimates sent to Mold Doctor this year. When one dial can't satisfy four cavities at once, look between the cavities before you touch the settings.",
+    publishedAt: '2026-12-03',
+    thumb: 'cavity-seesaw',
+    body: [
+      p("Going back through the estimates that came in to Mold Doctor this year, the same complaint kept turning up. Different shops, different resins, almost the same sentence. Two cavities out of four flash at the end of fill. Drop the pack pressure to stop it and the parts sink. It came in on a glass-filled PA66 and again on a TPU. There was a short shot that only ever landed in the same two cavities, and a scratch by the gate that showed up in one cavity and nowhere else. Different defect names, but one story underneath: the cavities are not getting the same thing."),
+      p("The hands go to the pack dial, and on a single-cavity tool that is the right order. Flashing, bring it down. Sinking, bring it up. The trouble is that there is only one dial. The press puts one pressure on the whole shot. If that pressure arrived at all four cavities the same way, the dial would settle it. A seesaw means it is not arriving the same way. The cavity that filled first is already full and gets pushed out past the parting line, and the one that filled last is still hungry. There is no number on the dial that keeps both happy, so every turn fixes one cavity and breaks another."),
+      h2("Count before you turn anything"),
+      p("The first cut is almost too simple. Count by cavity number. Pull ten shots or so and write down which number each defect came from. If the same numbers flash every time and the others come up short or sunk, the seesaw lives in the tool layout, not the process. If one cavity throws the defect in the same spot every shot, look at that cavity itself: a worn or dinged parting face, a gate that has opened up bigger than its neighbors, a vent packed shut. If the defect wanders from cavity to cavity shot after shot, that is when the dial is the right tool."),
+      p("The test that settles it is a short-shot study. Turn the hold off and deliberately underfill a few shots, and if you can, step the fill up a little at a time and keep a set from each step. If all four cavities stop at about the same point, the balance is fine. If two are nearly full while the other two are well behind, there is your answer, and the ones that fill first are very likely the ones that flash, while the ones that fill last are the ones that sink or come up short. Weighing a full shot cavity by cavity tells you the same story in numbers."),
+      diagram('cavity-seesaw-branch'),
+      h2("Why four cavities don't fill alike"),
+      p("A runner can be symmetric on the drawing and still not split the melt evenly. As the melt turns a runner corner, the material on the outside and the inside of the bend sees different shear, and the hotter, thinner melt crowds into one branch. The cavity at the end of that branch fills first and flashes first. Then the cavity-to-cavity differences stack on top: one gate worn larger than the rest, a cooling circuit that leaves one cavity running warmer, and on a hot runner, nozzle tips sitting at different temperatures. Glass-filled resin wears gates and runners faster, so on those jobs the gap tends to widen the longer the tool runs."),
+      p("So the lever lives between the cavities, not on the dial. On the process side, about all you can do is narrow the seesaw: fill most of the part on velocity and move the V/P switch a little earlier, so the cavity that filled first spends less time under injection pressure. The real fixes are in the tool. Bring a worn gate back to its original size, look hard at the parting face on the cavity that flashes, even out cooling and hot runner temperatures cavity by cavity, and if the runner balance is the root, the runner itself has to change. Blocking off the problem cavity and running three is a real option on the floor when parts are due, but that buys time. It does not fix anything."),
+      h2("Where the estimate leaned one way"),
+      p("Reading these records back showed us a habit of Mold Doctor's too. When a photo showed which cavities came up short, or the description said two out of four, the estimate put runner balance first. On the same tool and the same defect, when that clue was missing, it went to pressure and speed first. So if you run a multi-cavity tool, say which cavity numbers the defect shows up in. That one line is what splits a dial answer from a tool answer."),
+      p("One more thing, said plainly. None of these records has an outcome logged. We don't know whether it was the runner, a worn gate, or something else that finally settled it. So this note is about the test, not the ending: count by cavity, shoot the short shots, then touch the dial. Mold Doctor takes a photo of the defect along with your process settings and estimates the likely causes and what to adjust. If you log how the run turned out, then the next time this seesaw shows up, your shop's own record of what worked is already there."),
+    ],
+  },
   {
     slug: 'gas-burn-parting-line-clamp-test',
     title: "Not every gas burn wants a colder, slower shot",

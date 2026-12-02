@@ -40,6 +40,7 @@ const FILES: Record<NoteDiagramId, string> = {
   'flow-tiger-branch': 'flow-tiger-branch.svg',
   'gate-yellow-branch': 'gate-yellow-branch.svg',
   'gas-burn-branch': 'gas-burn-branch.svg',
+  'cavity-seesaw-branch': 'cavity-seesaw-branch.svg',
 };
 
 export function readNoteDiagramSvg(id: NoteDiagramId, locale: 'ko' | 'en' = 'en'): string {
@@ -71,6 +72,7 @@ const THUMB_FILES: Record<NoteThumbId, string> = {
   'flow-tiger': 'thumb-flow-tiger.svg',
   'gate-yellow': 'thumb-gate-yellow.svg',
   'gas-burn': 'thumb-gas-burn.svg',
+  'cavity-seesaw': 'thumb-cavity-seesaw.svg',
 };
 
 export function readNoteThumbSvg(id: NoteThumbId, locale: 'ko' | 'en' = 'en'): string {
