@@ -1,6 +1,6 @@
 // 영문 콘텐츠 축 B(/en/notes) 글 데이터 단일 소스. 본문은 진우 확정본 — 문구를 다듬지 않는다.
 // /en/about과 동일 원칙: 문법 교정·표현 개선·문장 병합 전부 금지.
-export type NoteDiagramId = 'cross-section' | 'flow' | 'weld-flow' | 'weld-section' | 'clamp-calc' | 'clamp-flow' | 'fr-paths' | 'fr-ppa-grades' | 'fr-barrel' | 'fr-levers' | 'fiber-float-fountain' | 'fiber-float-resins' | 'fiber-float-section' | 'nmt-pores' | 'nmt-families' | 'nmt-frame' | 'nmt-app-map' | 'nmt-cte' | 'nmt-resin-map' | 'nmt-freeze-race' | 'nmt-defect-tree' | 'flake-tilt' | 'metallic-split' | 'shortshot-split' | 'gf-cross-section' | 'settings-profile' | 'plateout-wipe-branch' | 'void-bubble-branch' | 'flow-tiger-branch' | 'gate-yellow-branch';
+export type NoteDiagramId = 'cross-section' | 'flow' | 'weld-flow' | 'weld-section' | 'clamp-calc' | 'clamp-flow' | 'fr-paths' | 'fr-ppa-grades' | 'fr-barrel' | 'fr-levers' | 'fiber-float-fountain' | 'fiber-float-resins' | 'fiber-float-section' | 'nmt-pores' | 'nmt-families' | 'nmt-frame' | 'nmt-app-map' | 'nmt-cte' | 'nmt-resin-map' | 'nmt-freeze-race' | 'nmt-defect-tree' | 'flake-tilt' | 'metallic-split' | 'shortshot-split' | 'gf-cross-section' | 'settings-profile' | 'plateout-wipe-branch' | 'void-bubble-branch' | 'flow-tiger-branch' | 'gate-yellow-branch' | 'gas-burn-branch';
 
 export type NoteBlock =
   | { type: 'p'; text: string }
@@ -11,7 +11,7 @@ export type NoteBlock =
 // lib/notesDiagramSvg.ts(node:fs 사용, 서버 전용)가 이 타입을 가져다 쓴다 — 반대 방향(이 파일이
 // notesDiagramSvg.ts에서 import)이면 lib/notes.ts를 가져다 쓰는 클라이언트 컴포넌트(app/page.tsx)가
 // 번들러 설정에 따라 fs를 함께 끌고 들어올 위험이 있어 여기서 정의한다(notes-list-thumbnail-v1).
-export type NoteThumbId = 'splay-branch' | 'weld-strength' | 'clamp-window' | 'fr-corrosion' | 'fiber-float' | 'nmt-bond' | 'nmt-frame' | 'nmt-resin' | 'nmt-troubleshoot' | 'metallic-streak' | 'shortshot' | 'gf-warpage' | 'settings-sheet' | 'plateout-wipe' | 'void-bubble' | 'flow-tiger' | 'gate-yellow';
+export type NoteThumbId = 'splay-branch' | 'weld-strength' | 'clamp-window' | 'fr-corrosion' | 'fiber-float' | 'nmt-bond' | 'nmt-frame' | 'nmt-resin' | 'nmt-troubleshoot' | 'metallic-streak' | 'shortshot' | 'gf-warpage' | 'settings-sheet' | 'plateout-wipe' | 'void-bubble' | 'flow-tiger' | 'gate-yellow' | 'gas-burn';
 
 export interface Note {
   slug: string;
@@ -29,6 +29,27 @@ const diagram = (id: NoteDiagramId): NoteBlock => ({ type: 'diagram', id });
 const image = (src: string, alt: string, caption?: string): NoteBlock => ({ type: 'image', src, alt, caption });
 
 export const NOTES: Note[] = [
+  {
+    slug: 'gas-burn-parting-line-clamp-test',
+    title: "Not every gas burn wants a colder, slower shot",
+    description: "A black burn creeps in along the parting line and the reflex is to pull the heat, the speed, the clamp. It goes lighter and the burn stays. A burn that was not there last week, and fades when you crack the clamp, is usually not a process-window problem but trapped gas with nowhere to vent. Here is how to tell a vent diesel, barrel degradation, and moisture apart before you turn everything down.",
+    publishedAt: '2026-12-02',
+    thumb: 'gas-burn',
+    body: [
+      p("A black scorch starts showing along the parting line on a talc-filled PP part. It was not there last week. The hands go straight to turning things down: barrel cooler, speed slower, clamp way down. Mold Doctor reads it that way too at first, and a lot of the time that is where it lives. But there is one move people walk right past: drop the clamp that far and the burn goes lighter. Hang onto that, because it is the whole thread of this one."),
+      p("That read is not wrong. Pulling the heat and the speed makes less gas, and easing shear and overheat is the right order to work in. The only place it goes sideways is when every burn on the parting line gets forced into make-less-gas. Making less gas and letting the gas that formed escape are two different jobs. The burn going lighter when you crack the clamp is the tell: the parting line opened a hair and the trapped gas got out, which points at venting, not generation. And a burn that was not there and suddenly is did not drift in through the process window. Something changed. Miss the thing that changed and you will chase the temperature all shift."),
+      h2("Split it three ways first"),
+      p("The first cut is by where the burn sits and how it behaves, and you can make it at the bench. A black scorch parked at the same spot every shot, out at the last place the cavity fills, along the parting line or at the end of a rib or a clip slot where the air has nowhere to go, is trapped air burning, a vent diesel. A burn that shows near the gate and comes and goes is resin degrading in the barrel or the nozzle or the gate. A haze that comes in riding silvery streaks, splay, is moisture or a volatile flashing off. Read the location and what rides with it and you are halfway there."),
+      p("Two tests settle it. One, drop the clamp force a touch and open the parting line a hair. If the burn goes lighter, trapped gas got out and you have a vent problem. This is a diagnostic, not a running setting: leave the clamp down and you flash the part and lose your dimensions. Two, purge. Pull the barrel, load the same resin back in, run a few, and if it comes out clean for a while the material was cooking in the barrel. Splay riding along with it, clearing when you dry the resin, is moisture."),
+      diagram('gas-burn-branch'),
+      h2("Why turning it down only half-helps"),
+      p("Start with the vent diesel. Air gets caught at the end of fill, and the resin rushing in behind it compresses that pocket in an instant. The compression is adiabatic, so the temperature spikes hundreds of degrees right there, and the plastic and the vent land scorch. That is the diesel. Turn the heat and the speed down and the compression is gentler, so the burn goes lighter, but if the air still has no way out you have not pulled the root. The lever is the vent. Clean and open the parting-line vent right where the burn sits, which is the last place to fill and the air trap, shallow enough to breathe without flashing. Overflow vents and vacuum venting are on the table too. Wiping the ejector pins on the surface does not clear a vent packed deep."),
+      p("Barrel degradation and moisture are different branches. Resin that sits too long, a shot much smaller than the barrel, or too much shear cooks the material and it gasses off. Water carried into the barrel flashes to steam and lays down splay and bubbles. And the answer to suddenly is almost always a change. Did a vent clog with plate-out. Did a new lot or more regrind come in. Did a check ring or a screw wear and drive the shear up. Did somebody clean the tool and change the surface. When it was fine and now it is not, walk the last week or two before you touch the temperature dial."),
+      h2("Where this one goes sideways"),
+      p("The split earns its keep, but the misuses are worth naming. Leaning on heat, speed, and clamp and nothing else, watching the burn go lighter while cold fill and short shots and drifting dimensions move in behind it. A big clamp drop is a way to check for trapped gas, not a number you run. Cutting the whole injection speed when the fix is a profiled slow-down just before the gas trap, so the air has time to leave. Wiping the ejector and missing the vent packed deep right where the burn is. Reading a moisture splay as a vent burn and cutting steel when the dryer was the answer. Get the direction backward and every one of these gets worse."),
+      p("So when what comes in is a black burn along the parting line, Mold Doctor runs the split before it reaches for the heat. Does it go lighter when you crack the clamp, does a purge clear it, does splay ride with it. And if it was not there before, what changed. Mold Doctor takes a photo of the defect along with your process settings, estimates the likely causes, and tells you what to adjust, and it leaves the call with you while your shop's own history builds up as you log each run."),
+    ],
+  },
   {
     slug: 'pom-gate-yellowing-purge-test',
     title: "Not every yellow gate is a bad batch",

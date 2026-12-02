@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" font-family="inherit">
+<path d="M360 74 L130 250" stroke="var(--faint)" stroke-opacity="0.55" stroke-width="2" fill="none"/>
+<path d="M360 74 L360 250" stroke="var(--faint)" stroke-opacity="0.55" stroke-width="2" fill="none"/>
+<path d="M360 74 L590 250" stroke="var(--faint)" stroke-opacity="0.55" stroke-width="2" fill="none"/>
+<rect x="250" y="30" width="220" height="44" rx="14" fill="var(--surface)" fill-opacity="1" stroke="var(--border)" stroke-opacity="1" stroke-width="2"/>
+<text x="360" y="58" font-size="20" font-weight="800" fill="var(--ink)" text-anchor="middle">Black burn?</text>
+<text x="130" y="240" font-size="15" font-weight="600" fill="var(--faint)" text-anchor="middle">fixed, last-fill</text>
+<text x="360" y="240" font-size="15" font-weight="600" fill="var(--faint)" text-anchor="middle">near gate, on/off</text>
+<text x="590" y="240" font-size="15" font-weight="600" fill="var(--faint)" text-anchor="middle">with splay</text>
+<rect x="30" y="250" width="200" height="96" rx="14" fill="var(--ok)" fill-opacity="0.09" stroke="var(--ok)" stroke-opacity="0.55" stroke-width="2"/>
+<text x="130" y="282" font-size="20" font-weight="800" fill="var(--ok)" text-anchor="middle">VENT DIESEL</text>
+<text x="130" y="306" font-size="14" font-weight="600" fill="var(--muted)" text-anchor="middle">trapped air burns</text>
+<text x="130" y="328" font-size="14" font-weight="700" fill="var(--ok)" text-anchor="middle">vent it (clamp test)</text>
+<rect x="260" y="250" width="200" height="96" rx="14" fill="var(--brand)" fill-opacity="0.09" stroke="var(--brand)" stroke-opacity="0.55" stroke-width="2"/>
+<text x="360" y="282" font-size="20" font-weight="800" fill="var(--brand-ink)" text-anchor="middle">BARREL BURN</text>
+<text x="360" y="306" font-size="14" font-weight="600" fill="var(--muted)" text-anchor="middle">resin cooked in barrel</text>
+<text x="360" y="328" font-size="14" font-weight="700" fill="var(--brand-ink)" text-anchor="middle">cut residence, shear</text>
+<rect x="490" y="250" width="200" height="96" rx="14" fill="var(--faint)" fill-opacity="0.09" stroke="var(--faint)" stroke-opacity="0.7" stroke-width="2"/>
+<text x="590" y="282" font-size="20" font-weight="800" fill="var(--ink)" text-anchor="middle">MOISTURE</text>
+<text x="590" y="306" font-size="14" font-weight="600" fill="var(--muted)" text-anchor="middle">water to steam, splay</text>
+<text x="590" y="328" font-size="14" font-weight="700" fill="var(--ink)" text-anchor="middle">dry the resin</text>
+<text x="360" y="368" font-size="13" font-weight="600" fill="var(--faint)" text-anchor="middle">Burn appeared suddenly? Find what changed.</text>
+</svg>
