@@ -1,9 +1,11 @@
 'use client';
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { ko } from '@/messages/ko';
 import { en } from '@/messages/en';
 import { initClientObservability } from '@/lib/observability/client';
+import { isNativeApp } from '@/lib/platform';
+import { initialLocale, isKoContentPath, isKoreanDevice } from '@/lib/localeRule';
 
 export type Locale = 'ko' | 'en';
 
@@ -26,23 +28,35 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>('ko');
   const pathname = usePathname();
 
+  // 저장된 선택 없이 기기 언어가 한국어가 아닌 웹 방문자(영어 사용자·구글 로봇). 앱 화면으로 넘어갈 때 영어로 바꾸는 데 쓴다.
+  const autoEnglishRef = useRef(false);
+
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(LS_KEY) as Locale | null;
-      if (stored === 'en' || stored === 'ko') {
-        setLocaleState(stored); // 저장값 존재 — 사용자 선택 존중(기기 언어 감지 건너뜀)
-      } else {
-        // 저장값 없음(첫 실행) — 기기 언어 감지. 결과는 저장하지 않음(다음 실행 때 재감지되어 OS 언어 변경 추종).
-        const deviceLang = (navigator.languages?.[0] || navigator.language || '').toLowerCase();
-        setLocaleState(deviceLang.startsWith('ko') ? 'ko' : 'en');
-      }
+      const stored = localStorage.getItem(LS_KEY);
+      const deviceLang = navigator.languages?.[0] || navigator.language || '';
+      const native = isNativeApp();
+      // 규칙은 lib/localeRule.ts: 저장값 → (검색에 노출되는 한국어 주소면 한국어) → 기기 언어.
+      // 감지 결과는 저장하지 않는다(다음 실행 때 재감지되어 OS 언어 변경 추종).
+      setLocaleState(initialLocale({ stored, deviceLang, pathname: window.location.pathname, native }));
+      autoEnglishRef.current = stored !== 'en' && stored !== 'ko' && !isKoreanDevice(deviceLang);
     } catch {
       setLocaleState('ko'); // 감지 실패(SSR/privacy mode 등) 시 폴백
     }
     initClientObservability();
   }, []);
 
+  // 한국어 주소로 들어온 영어 사용자가 안내 줄을 누르지 않고 앱 화면(/diagnose 등)으로 넘어가면 그때 영어로 바꾼다.
+  // 한 번 영어가 되면 이 방문 동안은 유지한다(한국어 주소로 돌아가도 다시 바꾸지 않음). 구글 로봇은 주소마다
+  // 새로 렌더링하므로 한국어 주소는 계속 한국어로 본다.
+  useEffect(() => {
+    if (!autoEnglishRef.current || !pathname) return;
+    if (pathname.startsWith('/en') || pathname.startsWith('/ja') || isKoContentPath(pathname)) return;
+    setLocaleState(prev => (prev === 'ko' ? 'en' : prev));
+  }, [pathname]);
+
   const setLocale = (l: Locale) => {
+    autoEnglishRef.current = false; // 직접 고른 뒤에는 자동 전환하지 않는다
     setLocaleState(l);
     try { localStorage.setItem(LS_KEY, l); } catch {}
   };
