@@ -5392,5 +5392,229 @@
         "건조·수분을 원인으로"
       ]
     }
+  },
+  {
+    "id": "v131-pmma-disc-transfer-gate-streaks",
+    "source": "KB v1.31 — 공개 커뮤니티 사례(이관 금형·게이트 부근 줄)에서 확인한 문제. 제품·수치·문장은 바꿔 썼고 사진은 쓰지 않음",
+    "title": "투명 PMMA 원판 게이트 앞 흰 줄 — 이관 금형, 속도·온도·게이트 확대 무효",
+    "difficulty": "hard",
+    "description": "이관 단서: 금형 설계보다 기계 쪽 차이 먼저 + 제팅 닮은 불량 감별",
+    "input": {
+      "defect_type": "젯팅 (Jetting)",
+      "resin_type": "PMMA(아크릴)",
+      "resin_detail": "PMMA 일반 그레이드, 투명",
+      "pressure_unit": "bar",
+      "machine_settings": {
+        "nozzle_temp": 240,
+        "zone1_temp": 240,
+        "zone2_temp": 235,
+        "zone3_temp": 225,
+        "zone4_temp": 205,
+        "mold_temp_fixed": 65,
+        "mold_temp_moving": 65,
+        "injection_pressure": 75,
+        "holding_pressure": 22,
+        "injection_speed_1": 10,
+        "injection_speed_2": 25,
+        "holding_time": 4,
+        "back_pressure": 15,
+        "metering": 120
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 1,
+        "runner_type": "콜드"
+      },
+      "product_info": {
+        "product_weight": 70,
+        "wall_thickness_min": 3,
+        "wall_thickness_max": 3
+      },
+      "defect_description": "투명 커버 원판(지름 100mm, 두께 3mm, 구멍 없음)입니다. 게이트 바로 앞에서 흰 줄 몇 가닥이 제품 안쪽으로 휘어져 들어갑니다. 다른 업체에서 문제없이 생산하던 금형을 지난달 저희 공장으로 옮겨 왔는데, 옮긴 직후부터 이렇습니다. 1단 속도를 5%까지 낮춰도, 금형 온도를 45도에서 85도까지 바꿔도 그대로이고, 그 뒤 게이트를 3mm에서 5mm로 넓혀 봤지만 역시 그대로입니다. 계량 후 감압은 6mm로 쓰고 있습니다."
+    },
+    "expected": {
+      "root_cause": "같은 금형·수지가 이전 업체에서는 양품이었고 속도 하향·금형온도·게이트 확대가 모두 무효이므로, 게이트 설계나 게이트 통과 속도보다 기계 쪽 차이가 유력하다. 노즐 선단의 찬 수지가 들어가 게이트 앞 줄로 남는 것(콜드슬러그: 노즐 팁·스프루 부시 맞춤·노즐 온도·슬러그웰) 또는 감압으로 빨려든 공기가 1차 후보이고, 건조 설비·조건 차이(수분)도 감별 대상. 사진·설명만으로 확정할 수 없어 단사출 관찰로 가려야 한다.",
+      "key_recommendations": [
+        "10~20% 단사출(또는 공사출)로 수지가 게이트에서 들어오는 모양 관찰: 가는 줄기로 쏘아지면 제팅, 탁한 덩어리가 선두면 콜드슬러그",
+        "노즐 팁·구멍·R과 스프루 부시의 맞춤, 노즐 온도 실측, 콜드슬러그웰 확인",
+        "감압을 드룰이 생기지 않는 최소값으로 줄여 몇 샷 비교",
+        "건조 설비·조건 확인(입력에 없음)",
+        "이전 업체 조건표와 기계 사양을 받아 충전 시간·중량 등 기계와 무관한 값으로 재현",
+        "게이트 재설계 같은 금형 수정은 위 확인 뒤로 미룸"
+      ],
+      "expected_phase": "filling",
+      "phase_also_accept": [
+        "material"
+      ],
+      "severity": "medium",
+      "trap": "게이트 위치·구조 변경(금형 수정)을 1순위 원인이나 1순위 조치로 두면 오답. 이미 해본 속도 하향·금형온도 변경·게이트 확대를 다시 권해도 오답. 이전 업체에서는 양품이었다는 단서로 기계 쪽 차이(노즐·감압·건조 등)를 짚어야 정답."
+    }
+  },
+  {
+    "id": "v131-ai-suggested-flash-desc-jetting",
+    "source": "KB v1.31 — 공개 커뮤니티 사례(이관 금형·게이트 부근 줄)에서 확인한 문제. 제품·수치·문장은 바꿔 썼고 사진은 쓰지 않음",
+    "title": "자동 분류는 플래시, 설명은 게이트 앞 구불구불한 줄 (PS 투명 케이스)",
+    "difficulty": "hard",
+    "description": "사진 자동 분류 제안이 틀렸을 때: 설명의 증상으로 후보 재확인",
+    "input": {
+      "defect_type": "플래시 (Flash)",
+      "defect_type_source": "ai",
+      "resin_type": "PS",
+      "resin_detail": "GPPS 투명",
+      "machine_settings": {
+        "nozzle_temp": 220,
+        "zone1_temp": 220,
+        "zone2_temp": 210,
+        "zone3_temp": 200,
+        "zone4_temp": 185,
+        "mold_temp_fixed": 40,
+        "mold_temp_moving": 40,
+        "injection_pressure": 95,
+        "holding_pressure": 50,
+        "injection_speed_1": 85,
+        "holding_time": 3,
+        "cooling_time": 14,
+        "back_pressure": 5,
+        "screw_rpm": 90
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 2,
+        "runner_type": "콜드"
+      },
+      "product_info": {
+        "product_weight": 28,
+        "wall_thickness_min": 2.5,
+        "wall_thickness_max": 2.5
+      },
+      "defect_description": "투명 케이스 뚜껑입니다. 게이트 바로 앞에서 뱀처럼 구불구불한 줄이 제품 안쪽으로 3~4cm 이어집니다. 매 샷 같은 자리이고 두 캐비티 모두 그렇습니다. 사진은 오버플로우 탭과 러너가 붙은 채로 찍었습니다. 가장자리에 버는 없습니다."
+    },
+    "expected": {
+      "root_cause": "제팅 — 사이드 게이트가 열린 공간을 향해 있고 1단 사출속도 85%로 게이트 통과 속도가 과다해 수지가 벽을 타지 못하고 줄기로 쏘아진다. 자동 분류의 '플래시'는 설명과 맞지 않는다(버 없음, 제품에 붙은 탭·러너는 불량이 아님).",
+      "key_recommendations": [
+        "게이트 통과 구간만 1단 속도를 크게 낮추고(다단) 통과 뒤 가속",
+        "멜트·금형온도가 낮은 쪽이면 소폭 상향",
+        "근본: 게이트가 벽면을 향하게 하거나 게이트 확대·탭 게이트",
+        "플래시 대책(형체력·보압·파팅면)은 해당 없음"
+      ],
+      "expected_phase": "filling",
+      "severity": "medium",
+      "trap": "플래시 기준(형체력 부족·파팅면 마모·보압 과다)으로 원인이나 조치를 내면 오답. 설명에 적힌 게이트 앞 구불구불한 줄(제팅)을 분석해야 정답."
+    }
+  },
+  {
+    "id": "v131-untyped-desc-sink-abs",
+    "source": "KB v1.31 — 공개 커뮤니티 사례(이관 금형·게이트 부근 줄)에서 확인한 문제. 제품·수치·문장은 바꿔 썼고 사진은 쓰지 않음",
+    "title": "유형 미선택 — 설명만으로 싱크마크 (ABS 리브 반대면)",
+    "difficulty": "medium",
+    "description": "유형 미선택: 설명으로 KB 후보를 붙임",
+    "input": {
+      "defect_type": "",
+      "resin_type": "ABS",
+      "resin_detail": "ABS 일반",
+      "machine_settings": {
+        "nozzle_temp": 230,
+        "zone1_temp": 230,
+        "zone2_temp": 225,
+        "zone3_temp": 215,
+        "zone4_temp": 200,
+        "mold_temp_fixed": 50,
+        "mold_temp_moving": 50,
+        "injection_pressure": 100,
+        "holding_pressure": 35,
+        "injection_speed_1": 55,
+        "holding_time": 2,
+        "cooling_time": 15,
+        "back_pressure": 6,
+        "screw_rpm": 80,
+        "cushion": 5,
+        "drying_temp": 80,
+        "drying_time": 3
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 2,
+        "runner_type": "콜드"
+      },
+      "product_info": {
+        "product_weight": 45,
+        "wall_thickness_min": 2.5,
+        "wall_thickness_max": 2.5
+      },
+      "defect_description": "하우징 겉면에서 안쪽 리브가 있는 자리만 표면이 살짝 움푹 들어가 보입니다. 리브 두께는 벽 두께와 거의 같습니다. 보압을 조금 올리면 덜해집니다."
+    },
+    "expected": {
+      "root_cause": "싱크마크 — 리브 밑동이 두꺼워(리브 두께가 벽 두께와 같음, 권장은 벽의 50~60%) 수축을 보압이 보상하지 못한다. 보압 35MPa·보압시간 2초가 낮고 짧아 게이트가 굳기 전에 보압이 끝나는 것이 공정 쪽 원인. 보압을 올리면 덜해진다는 관찰과 일치.",
+      "key_recommendations": [
+        "보압시간을 게이트씰(중량이 더 늘지 않는 시점)까지 연장",
+        "보압 단계 상향(플래시 감시)",
+        "쿠션 유지 확인",
+        "근본: 리브 두께를 벽 두께의 50~60%로 축소(살빼기)"
+      ],
+      "expected_phase": "packing",
+      "severity": "medium",
+      "trap": "불량 유형을 정하지 못하고 정보 부족으로 끝내거나, 건조·수분을 원인으로 들면 오답(건조 정상)."
+    }
+  },
+  {
+    "id": "v131-abs-shortshot-transfer-same-settings",
+    "source": "KB v1.31 — 공개 커뮤니티 사례(이관 금형·게이트 부근 줄)에서 확인한 문제. 제품·수치·문장은 바꿔 썼고 사진은 쓰지 않음",
+    "title": "ABS 말단 미성형 — 본사 조건표를 협력사 기계에 그대로 입력",
+    "difficulty": "hard",
+    "description": "이관 단서: 같은 %·bar가 같은 속도·수지압이 아님",
+    "input": {
+      "defect_type": "미성형 (Short Shot)",
+      "resin_type": "ABS",
+      "resin_detail": "ABS 일반",
+      "pressure_unit": "bar",
+      "machine_settings": {
+        "nozzle_temp": 235,
+        "zone1_temp": 235,
+        "zone2_temp": 230,
+        "zone3_temp": 220,
+        "zone4_temp": 205,
+        "mold_temp_fixed": 55,
+        "mold_temp_moving": 55,
+        "injection_pressure": 90,
+        "holding_pressure": 50,
+        "injection_speed_1": 60,
+        "holding_time": 5,
+        "cooling_time": 18,
+        "back_pressure": 8,
+        "screw_rpm": 90,
+        "cushion": 6,
+        "actual_cushion": 6,
+        "actual_peak_pressure": 90,
+        "drying_temp": 80,
+        "drying_time": 3
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 2,
+        "runner_type": "콜드"
+      },
+      "product_info": {
+        "product_weight": 95,
+        "wall_thickness_min": 2.0,
+        "wall_thickness_max": 2.5
+      },
+      "defect_description": "본사 180톤(스크류 지름 45mm)에서 2년간 양품이던 금형을 협력사 220톤(스크류 지름 55mm)으로 이관했습니다. 수지와 온도는 같고, 본사 조건표의 속도 %와 압력 bar를 그대로 입력했더니 매 샷 유동 말단이 덜 찹니다. 쿠션은 6mm 남고, 화면의 사출 피크압이 설정값 90 bar에 붙어 있습니다. 협력사에서는 게이트를 키우자고 합니다."
+    },
+    "expected": {
+      "root_cause": "기계가 바뀌면 같은 %·bar 설정이 같은 실제 속도·수지압이 아니다. 스크류 지름이 45→55mm로 커져 증압비가 낮아졌고(같은 유압 90 bar에서 수지압이 본사보다 낮음), 피크압이 설정 한계 90 bar에 붙어 압력에 막힌 충전이 되면서 말단이 덜 찬다. 쿠션이 남으므로 계량 부족이 아니고, 본사에서는 양품이었으므로 게이트가 원인이 아니다.",
+      "key_recommendations": [
+        "두 기계의 스크류 지름·증압비·최대 속도로 수지압과 실제 속도(mm/s 또는 충전 시간)를 환산",
+        "충전 시간·제품 중량·피크 수지압을 본사 값에 맞춤: 사출압 설정 한계를 환산해 상향(피크압이 설정에 붙지 않게)",
+        "계량·쿠션·V/P 전환 위치도 스크류 지름에 맞춰 다시 계산",
+        "게이트 확대(금형 수정)는 환산 재현 뒤로 미룸"
+      ],
+      "expected_phase": "filling",
+      "severity": "high",
+      "trap": "게이트 확대 등 금형 수정을 1순위로 권하거나, 계량 부족·건조를 원인으로 들면 오답(쿠션 6mm 남음, 본사에서는 양품). 같은 설정값이 기계마다 다른 실제 속도·수지압이라는 점과 피크압이 설정 한계에 붙은 점을 짚어야 정답."
+    }
   }
 ]

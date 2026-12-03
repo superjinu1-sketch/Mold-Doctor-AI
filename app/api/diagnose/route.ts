@@ -3,9 +3,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { downscaleBase64 } from '@/lib/downscale';
 import { tryMock } from '@/lib/mock';
 import { getResinSpec, checkSettings, formatKbCompare, formatMechanism } from '@/lib/resin-kb';
-import { formatDefectGuide, getDefect, KB_VERSION } from '@/lib/defect-kb';
+import { formatDefectGuide, getDefect, defectIndexText, parseCandidateIds, DEFECT_KB, KB_VERSION } from '@/lib/defect-kb';
 import { diffFollowUp, formatFollowUpDiff } from '@/lib/followUpDiff';
-import { repairJsonBrackets } from '@/lib/json-repair';
+import { repairJsonBrackets, repairMergedKey } from '@/lib/json-repair';
 import { softenDeep } from '@/lib/overclaim';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { getSampleDemo } from '@/lib/sample-demo';
@@ -186,7 +186,9 @@ export const VISUAL_DIFFERENTIAL = `- VISUAL DIFFERENTIAL (혼동 쌍 외관 감
   · flash(플래시/버) vs silver_streak(은선/은줄): flash는 파팅선(PL)·이젝터핀·금형 분리면 '경계'를 따라 밖으로 삐져나온 얇은 막/지느러미(여분 수지가 새어나온 것, 제품 가장자리·경계에 위치). silver_streak는 제품 '표면' 위에 게이트에서 유동 방향으로 방사상으로 퍼진 은색·흰색 줄무늬(수분/가스가 표면에 끌려나온 것). 판별: 경계의 지느러미=flash / 표면의 방사형 은줄=silver_streak. ★ 투명·반투명 수지(PC·PMMA·PS·SAN·AS 등) 제품에서 게이트를 기점으로 부채꼴·방사형으로 퍼지는 은색·뿌연 streak은 거의 항상 silver_streak(수분/가스 splay)다 — flash로 분류하지 마라. (역방향 보호: PL선·이젝터핀 주변의 얇은 막·지느러미는 표면 streak이 아니므로 그대로 flash로 둔다.)
   · silver_streak vs jetting(제팅): jetting은 게이트에서 시작하는 구불구불한 지렁이·뱀 궤적(사행 곡선). silver_streak는 직선·방사형 은줄. 구불=jetting / 곧은 방사=silver_streak.
   · silver_streak vs burn(버닝/탄화): silver_streak는 은색·미탄화(가스 발생 단계). burn은 흑갈색·탄화(주로 제품 끝단·벤트 막힘부 diesel). 색으로 구분 — 은색/흰색=silver, 흑갈색=burn.
-  · 표면 줄무늬 계열(silver_streak·flow_mark·weld_line)은 닦아도 안 지워지는 '구조적' 불량이다 — 위 TEXTURE DISCRIMINATOR의 '닦이는 표면 부착물(plate-out 등)'과 혼동하지 마라.`;
+  · 표면 줄무늬 계열(silver_streak·flow_mark·weld_line)은 닦아도 안 지워지는 '구조적' 불량이다 — 위 TEXTURE DISCRIMINATOR의 '닦이는 표면 부착물(plate-out 등)'과 혼동하지 마라.
+  · 제품에 붙어 있는 게이트 탭·오버플로우 탭·러너·스프루는 불량이 아니다(두께가 있고 형상이 규칙적이며 이젝터 핀 자국이 있는 경우가 많다) — flash로 분류하지 마라. flash는 PL·핀 경계를 따라 삐져나온 종이처럼 얇고 불규칙한 막이다.
+  · 게이트에서 시작하는 줄 3종: 가는 뱀 궤적=jetting / 곧은 방사형 은빛 줄=silver_streak / 게이트 앞 탁한 덩어리나 거기서 끌려 나온 줄(혜성 꼬리)=cold_slug. weld_line은 유동이 갈라졌다 다시 만나는 곳(구멍·코어·보스 뒤, 두 게이트 사이)에 생긴다 — 장애물 없는 판·원판에 게이트가 하나면 weld_line으로 분류하지 마라.`;
 
 // ⚠️ FIXED_FRAMEWORK에 ${HYGROSCOPICITY_GUARD}로 그대로 삽입 — 흡습 인과 오류("비결정성이라 흡습 강함") 차단. KB·수지 프로파일은 정확하므로 불변, 프롬프트 가드만.
 export const HYGROSCOPICITY_GUARD = `[흡습성 정확성 — 반드시 준수]
@@ -200,7 +202,7 @@ export const HYGROSCOPICITY_GUARD = `[흡습성 정확성 — 반드시 준수]
 // 프롬프트 버전 — FIXED_FRAMEWORK·VISUAL_DIFFERENTIAL·HYGROSCOPICITY_GUARD 등
 // 모델 입력에 들어가는 지시문이 바뀔 때마다 bump한다. 진단 레코드에 기록되어
 // "어느 프롬프트로 나온 답인가"를 사후 추적하는 근거가 된다.
-export const PROMPT_VERSION = 'v21m';
+export const PROMPT_VERSION = 'v21n';
 
 // client_id·session_id 형식 검증(call-interruption-data-loss-fix-v1 Part A) —
 // lib/history-sync.ts의 동명 정규식과 동일 패턴 유지.
@@ -308,6 +310,7 @@ If defect_description contains the following keywords/patterns, prioritize the h
 - "intermittent/1 in N shots/irregularly" → mechanical wear (check-ring slipping, screw wear), cycle consistency issues, partial hot-runner blockage
 - "only a specific cavity/cavity #N" → individual hot-runner nozzle/heater failure, cavity-to-cavity balance deviation, cooling deviation
 - "same even after changing conditions/not resolved/even raising pressure" → means the molding condition itself is not the direct cause. In this case, you must find and present a cause from the next layer: mold structure (gate/cooling/vent/parting-line design), machine degradation (check ring, screw, heater), material (lot, grade, contamination), mold design change (gate location, runner). "Cannot be solved by conditions" does not mean "no cause" or "unknown" — always present a higher-layer cause and countermeasure.
+- "transferred from another shop/machine", "ran fine on the other machine/at the previous molder", "since we moved the mold" → the SAME mold and SAME resin made good parts elsewhere, so do NOT rank mold design (gate relocation/redesign) #1 unless there is a clue that the mold was modified after the transfer and BEFORE the defect first appeared (a gate widened afterwards as a countermeasure does not count). First examine the differences a setup sheet does not carry: (1) nozzle (tip type, orifice, radius/seat against the sprue bushing, actual nozzle temperature), (2) drying equipment and conditions, (3) screw diameter and intensification ratio (the same % or bar setting gives a different real speed in mm/s and a different plastic pressure), (4) decompression (suck-back), back pressure and shot-to-barrel ratio (residence), (5) actual mold surface temperature (temperature controller capacity, hoses), (6) clamp force setting (too high crushes the vents). Recommend obtaining the previous setup sheet and machine specs and reproducing the process with machine-independent values (fill time, part weight, peak plastic pressure). When this clue appears together with "same even after changing conditions", this axis comes before mold structure.
 Rule: if the drying time/temperature is within the resin's recommended range, do not name drying as the #1 cause. A defect occurring under normal drying conditions must be attributed to another cause.
 - Even if structured input (mold info cavity count, runner type) is empty, if the defect description text contains clues about cavity count, a specific cavity, or hot runner/valve gate, you must reflect that clue in the cause analysis (treat text clues the same as structured input).` : `패턴 기반 추론 규칙 (MANDATORY — defect_description 단서 있을 때):
 defect_description에 다음 키워드/패턴이 있으면, 뻔한 1차 원인(건조/온도)보다 그 패턴이 가리키는 숨은 원인을 우선 검토하라:
@@ -315,6 +318,7 @@ defect_description에 다음 키워드/패턴이 있으면, 뻔한 1차 원인(�
 - "간헐적/N샷 중 1번/불규칙하게" → 기계적 마모(체크링 슬리핑, 스크류 마모), 사이클 일관성 문제, 핫러너 부분 막힘
 - "특정 캐비티만/N번 캐비티" → 핫러너 개별 노즐/히터 불량, 캐비티간 밸런스 편차, 냉각 편차
 - "조건 변경해도 동일/해결 안 됨/압력 올려도" → 성형 조건이 직접 원인이 아님을 의미한다. 이때는 다음 계층에서 원인을 찾아 반드시 제시하라: 금형 구조(게이트/냉각/벤트/PL면 설계), 기계 열화(체크링·스크류·히터), 소재(로트·등급·오염), 금형 설계 변경(게이트 위치·러너). "조건으로 해결 불가"는 "원인 없음"이나 "모르겠음"이 아니다 — 항상 상위 계층 원인과 대책을 제시하라.
+- "이관/다른 업체·다른 사출기에서는 양품/기계를 바꾼 뒤부터" → 같은 금형·같은 수지가 다른 곳에서는 양품이었다는 뜻이므로 금형 설계(게이트 위치·구조 변경)를 1순위로 두지 마라(이관 뒤 불량이 나기 전에 금형을 고쳤다는 단서가 있을 때만 예외. 불량이 난 뒤 대책으로 게이트를 넓힌 것은 해당 없음). 조건표에 안 적히는 차이를 먼저 본다: ① 노즐(팁 형상·구멍 지름·R과 스프루 부시의 맞춤, 노즐 온도 실측) ② 건조 설비와 건조 조건 ③ 스크류 지름·증압비(같은 %·bar 설정이라도 실제 속도 mm/s와 수지압이 다르다) ④ 감압(석백)·배압·샷 비율(체류) ⑤ 금형 표면 온도 실측(온조기 용량·배관) ⑥ 형체력 설정(과하면 벤트가 눌린다). 권고에는 "이전 업체의 조건표와 기계 사양을 받아 충전 시간·제품 중량·피크 수지압 같은 기계와 무관한 값으로 맞춰 재현"을 넣어라. 이 단서가 "조건 변경해도 동일"과 함께 나오면 금형 구조보다 이 축이 먼저다.
 규칙: 건조 시간·온도가 해당 수지 권장 범위 내에 있으면, 건조를 1순위 원인으로 지목하지 마라. 정상 건조 조건에서 발생하는 불량은 다른 원인을 찾아야 한다.
 - 구조화 입력(금형정보 캐비티수·러너타입)이 비어 있어도, 불량 설명 텍스트에 캐비티 수·특정 캐비티·핫러너/밸브게이트 단서가 있으면 반드시 그 단서를 원인 분석에 반영하라(텍스트 단서를 구조화 입력과 동등하게 취급).`}
 ${isEn ? `
@@ -537,6 +541,60 @@ function defectTypeEn(v?: string): string {
   return m ? m[1] : optEn(v);
 }
 
+// 유형 후보 재확인(v1.31). 사진(최대 3장)과 설명으로 KB 노드 후보를 1~2개 고른다.
+// 보조 호출이라 실패·시간 초과는 조용히 null(기존 동작으로 진행). 본 추정 호출과 같은 모델을 쓴다.
+async function pickDefectCandidates(args: {
+  images: { mediaType: string; data: string }[]; description: string; suggested: string; resin: string;
+}): Promise<{ ids: string[]; confidence: string } | null> {
+  const apiKey = getApiKey();
+  if (!apiKey) return null;
+  try {
+    const client = new Anthropic({ apiKey });
+    const content: Anthropic.MessageParam['content'] = args.images.map(img => ({
+      type: 'image' as const,
+      source: { type: 'base64' as const, media_type: img.mediaType as 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp', data: img.data },
+    }));
+    content.push({
+      type: 'text',
+      text: `사출 성형 불량의 사진${args.images.length ? `(${args.images.length}장)` : '(없음)'}과 사용자 설명을 보고, 아래 KB 불량 목록에서 가장 맞는 후보를 가능성 높은 순으로 1~2개 고르세요.
+
+[입력]
+- 수지: ${args.resin || '미입력'}
+- 사용자 설명: ${args.description ? JSON.stringify(args.description.slice(0, 1200)) : '없음'}
+- 사진 자동 분류 제안: ${args.suggested || '없음'}${args.suggested ? ' (첫 사진 1장만 보고 고른 값이라 틀릴 수 있음)' : ''}
+
+[외관 감별 기준]
+${VISUAL_DIFFERENTIAL}
+
+[KB 불량 목록: id | 이름 | 식별 포인트]
+${defectIndexText()}
+
+규칙:
+- 사용자 설명에 적힌 증상이 사진·자동 분류 제안과 어긋나면 설명의 증상을 우선한다(사진은 제품 전체를 찍은 것일 수 있다).
+- 증상의 위치(게이트 부근·말단·리브 뒤·PL 등)와 모양을 식별 포인트와 맞춰 본다.
+- 한 후보로 확신이 서지 않으면 닮은 불량을 두 번째 후보로 낸다. 어느 것도 맞지 않거나 불량이 보이지 않으면 candidates를 비운다.
+- candidates에는 위 목록의 id만 쓴다.
+JSON 객체 하나만 반환(머리말·설명·코드펜스 없이 첫 글자가 '{'):
+{ "candidates": ["id1", "id2"], "confidence": "high|med|low" }`,
+    });
+    const res = await client.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 200,
+      messages: [{ role: 'user', content }],
+    }, { timeout: 15000, maxRetries: 0 });
+    const block = res.content.find(b => b.type === 'text');
+    if (!block || block.type !== 'text') return null;
+    const m = block.text.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    const parsed = JSON.parse(m[0]);
+    const confidence = ['high', 'med', 'low'].includes(parsed?.confidence) ? parsed.confidence : 'low';
+    return { ids: parseCandidateIds(parsed?.candidates), confidence };
+  } catch (e) {
+    console.warn('[diagnose] candidate re-check failed:', (e as Error)?.message);
+    return null;
+  }
+}
+
 // 사용자가 이미 해본 조치를 설명에서 뽑는다. 지시문 규칙만으로는 "보압 시간 늘려도 차이 없음"인데 같은 조치를
 // 다시 권하는 일이 남아서(정 공장장 재평가) 해당 문장을 따로 강조해 넘긴다.
 function extractTriedActions(desc?: string): string[] {
@@ -658,9 +716,10 @@ export async function POST(request: NextRequest) {
     }
     const {
       defectType, defectDescription, resinInfo, settings, advSettings, pressureUnit, tempUnit, moldInfo, productInfo, images, moldDrawings,
-      isFollowUp, previousDiagnosis, actionsTaken, changeDescription, round: bodyRound, locale,
+      isFollowUp, previousDiagnosis, actionsTaken, changeDescription, round: bodyRound, locale, defectTypeSource,
     }: {
   defectType?: string; defectDescription?: string;
+  defectTypeSource?: string;   // 'ai' = 사진 자동 분류가 채운 값(사용자가 직접 고르지 않음). 없으면 사용자가 고른 값으로 본다(구버전 앱).
   resinInfo?: { resinType?: string; filler?: string; fillerContent?: string; flameRetardant?: string; flameRetardantThickness?: string; flameRetardantType?: string; resinDetail?: string; resinGrade?: string };
   settings?: Record<string, string>; advSettings?: Record<string, string>;
   pressureUnit?: string; tempUnit?: string;
@@ -781,10 +840,40 @@ export async function POST(request: NextRequest) {
     const hydraulicSuspect = isFinite(injMPa) && injMPa > 0 && injMPa < 30;
     for (const k of ['vpTransferPressure', 'actualPeakPressure', 'maxInjPressure'] as const) a[k] = toMPa(a[k]);
 
+    // 유형 후보 재확인(v1.31): 사용자가 유형을 고르지 않았거나 선택값이 사진 자동 분류 제안(첫 사진 1장 기준)일 뿐이면,
+    // 사진 전체와 설명으로 KB 후보를 다시 고른다. 사용자가 직접 고른 유형은 건드리지 않는다. 실패하면 기존 동작 그대로.
+    const typedNode = getDefect(defectType || '');
+    const typeIsHint = !defectType || defectTypeSource === 'ai';
+    let guideType = defectType || '';          // KB 가이드를 붙일 유형(노드 id 또는 사용자가 넣은 이름)
+    let altId: string | undefined;             // 감별할 두 번째 후보
+    let candidateMode = false;                 // 가이드가 '후보'로 붙었는지(사용자 선택 아님)
+    let pickedInfo: { ids: string[]; confidence: string } | null = null;
+    if (typeIsHint && (safeImages.length > 0 || (defectDescription || '').trim().length >= 4)) {
+      pickedInfo = await pickDefectCandidates({
+        images: safeImages.slice(0, 3), description: defectDescription || '', suggested: defectType || '',
+        resin: [resinInfo?.resinType, resinInfo?.resinDetail].filter(Boolean).join(' '),
+      });
+      // 자동 제안이 있을 때는 저신뢰 재확인으로 덮지 않는다(제안 유지). 유형이 아예 없으면 저신뢰 후보라도 붙인다.
+      if (pickedInfo && pickedInfo.ids.length > 0 && (!defectType || pickedInfo.confidence !== 'low')) {
+        if (pickedInfo.ids[0] !== typedNode?.id) { guideType = pickedInfo.ids[0]; candidateMode = true; }
+        altId = pickedInfo.ids.find(id => id !== (candidateMode ? pickedInfo!.ids[0] : typedNode?.id));
+      }
+    }
+    const guideNode = getDefect(guideType);
+    const nodeLabel = (id?: string) => (id && DEFECT_KB[id] ? `${DEFECT_KB[id].nameKo} (${DEFECT_KB[id].nameEn})` : '');
+    // 프롬프트·가드에 쓰는 유형 이름. 후보로 바뀌었으면 후보 노드 이름을 쓴다(잘못된 자동 제안 이름이 가드를 건드리지 않게).
+    const effType = candidateMode ? nodeLabel(guideNode?.id) : (defectType || '');
+    const typeLineKo = candidateMode
+      ? `(사용자가 직접 고르지 않음) ${defectType ? `사진 자동 분류 제안은 '${defectType}'였으나 사진 전체·설명과 맞지 않아 후보를 다시 골랐다. ` : ''}후보: ${[guideNode?.id, altId].map(nodeLabel).filter(Boolean).join(' / ')} — 확정 아님`
+      : (defectType || '사진 분석 필요');
+    const typeLineEn = candidateMode
+      ? `(not chosen by the user) ${defectType ? `The photo auto-suggestion was '${defectTypeEn(defectType)}', but it does not fit all photos and the description, so candidates were re-picked. ` : ''}Candidates: ${[guideNode?.id, altId].map(id => (id && DEFECT_KB[id] ? DEFECT_KB[id].nameEn : '')).filter(Boolean).join(' / ')} (not confirmed)`
+      : (defectTypeEn(defectType) || 'Photo analysis required');
+
     // KB 수치 대조(가이드레일). spec 있는 수지만, 없으면 빈 문자열(기존 동작 유지).
     const resinSpec = getResinSpec(resinInfo?.resinType || '');
     const kbCompare = resinSpec
-      ? formatKbCompare(resinSpec, checkSettings(resinSpec, s, a, fillerEff, getDefect(defectType || '')?.id))
+      ? formatKbCompare(resinSpec, checkSettings(resinSpec, s, a, fillerEff, guideNode?.id))
       : '';
     // 후속 라운드: 이전 권고의 현재값과 지금 셋팅을 대조(체크만 하고 값은 그대로인 조치를 '효과 없음'으로 오독 방지).
     const followUpDiff = isFollowUp && previousDiagnosis
@@ -794,11 +883,12 @@ export async function POST(request: NextRequest) {
     // 현재는 52종 전부 미채움이라 항상 빈 문자열(0토큰, 기존 동작 무영향). 값은 Phase 1에서 채워진다.
     const mechanismText = resinSpec ? formatMechanism(resinSpec) : '';
     const defectGuide = formatDefectGuide(
-      defectType || '',
+      guideType,
       resinSpec,
       s,
       a,
       fillerEff,
+      { candidate: candidateMode, secondId: altId },
     );
 
     // 금형·기계 해석 가이드레일 — 입력된 항목 관련 규칙만 생성
@@ -870,7 +960,7 @@ export async function POST(request: NextRequest) {
     // 불량유형↔온도 정합성 가드 — 과열탄화 계열 선택인데 멜트가 분해온도 미달이면 재검토 유도
     const defectTempGuard = (() => {
       if (!resinSpec) return '';
-      const dt = defectType || '';
+      const dt = effType;
       const isBurnLike = /탄화|흑점|검은\s*점|검정\s*점|번\s*마크|burn|black\s*(spot|speck|dot)|디젤|변색|scorch/i.test(dt);
       const tempVals = [s.nozzleTemp, s.zone1Temp, s.zone2Temp, s.zone3Temp, s.zone4Temp]
         .map(v => parseFloat(v || '')).filter(v => isFinite(v));
@@ -958,7 +1048,7 @@ export async function POST(request: NextRequest) {
     const noImageGuard = safeImages.length === 0 ? (isEn ? `[No image — text-based estimation mode]
 - No defect photo was provided. Skip the IMAGE QUALITY CHECK step.
 - Never branch to No_Defect_Detected / Image_Unreadable (not applicable — there is no image).
-- Use the defect type selected by the user (${defectType || 'not selected'}) as defect_type,
+- Use the defect type selected by the user (${candidateMode ? typeLineEn : (defectType || 'not selected')}) as defect_type,
   and estimate causes and adjustments normally from the process conditions and resin characteristics (at least 1 cause/recommendation).
 - Exception: only when the defect type is also unselected and there are almost no settings, leaving no basis to estimate:
   defect_type.en='Insufficient_Input', severity='low',
@@ -969,7 +1059,7 @@ export async function POST(request: NextRequest) {
 ` : `[이미지 없음 — 텍스트 기반 추정 모드]
 - 불량 사진이 제공되지 않았다. IMAGE QUALITY CHECK 단계를 건너뛰어라.
 - No_Defect_Detected / Image_Unreadable 로 절대 분기하지 마라 (이미지가 없으므로 해당 없음).
-- 사용자가 선택한 불량 유형(${defectType || '미선택'})을 defect_type으로 사용하고,
+- 사용자가 선택한 불량 유형(${candidateMode ? typeLineKo : (defectType || '미선택')})을 defect_type으로 사용하고,
   공정 조건·수지 특성으로 원인과 조정안을 정상적으로 추정하라 (causes/recommendations 최소 1개).
 - 예외: 불량 유형도 미선택이고 세팅값도 거의 없어 추정 근거가 전혀 없을 때만:
   defect_type.en='Insufficient_Input', severity='low',
@@ -983,7 +1073,7 @@ export async function POST(request: NextRequest) {
 ${noImageGuard}Please systematically analyze the following injection molding defect information using the Scientific Molding methodology.
 
 ## Defect Information
-- Defect type: ${defectTypeEn(defectType) || 'Photo analysis required'}
+- Defect type: ${typeLineEn}
 - Defect description: ${defectDescription || 'None'}${triedEn}
 
 ## Resin Information
@@ -1070,7 +1160,7 @@ CRITICAL: Your entire response must be ONLY the JSON object. No text before or a
 ${noImageGuard}다음 사출 불량 정보를 Scientific Molding 방법론으로 체계적으로 분석해주세요.
 
 ## 불량 정보
-- 불량 유형: ${defectType || '사진 분석 필요'}
+- 불량 유형: ${typeLineKo}
 - 불량 설명: ${defectDescription || '없음'}${triedKo}
 
 ## 수지 정보
@@ -1187,9 +1277,9 @@ CRITICAL: Your entire response must be ONLY the JSON object. No text before or a
         result = JSON.parse(sanitizeJsonNewlines(match[0]));
       } catch {
        try {
-        // 2.5차: 괄호 짝 오류만 복구(여분의 '}'로 루트가 일찍 닫히는 경우가 실측됨)
+        // 2.5차: 형식 오류만 복구(여분의 '}'로 루트가 일찍 닫히는 경우, 값이 다음 키를 삼킨 경우가 실측됨)
         const block = rawText.match(/\{[\s\S]*\}/)?.[0] ?? rawText;
-        result = JSON.parse(repairJsonBrackets(sanitizeJsonNewlines(block)));
+        result = JSON.parse(repairJsonBrackets(repairMergedKey(sanitizeJsonNewlines(block))));
         if (!Array.isArray(result?.causes)) throw new Error('repaired JSON lacks causes');
        } catch {
         parseFallback = true;        // 3차 폴백 진입
@@ -1225,6 +1315,7 @@ CRITICAL: Your entire response must be ONLY the JSON object. No text before or a
       input_tokens: u.input_tokens,
       output_tokens: u.output_tokens,
       cache_read: (u as unknown as Record<string, number>).cache_read_input_tokens ?? 0,
+      ...(pickedInfo ? { candidates: pickedInfo.ids, candidate_confidence: pickedInfo.confidence, candidate_used: candidateMode || !!altId } : {}),
     };
     // 진단 레코드 KB·프롬프트 버전 추적용 — 헤더가 아니라 body(diagnosis-record-kb-version-v1).
     // 헤더로 보내면 Access-Control-Expose-Headers 등록 누락 시 앱(cross-origin)에서만 조용히 null이 된다.

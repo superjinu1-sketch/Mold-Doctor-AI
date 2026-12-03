@@ -32,3 +32,8 @@ test('한국어·기타 치환은 그대로', () => {
   assert.equal(f('is confirmed by the heat test'), 'is strongly supported by the heat test');
   assert.deepEqual(softenDeep({ defect_type: { en: 'confirmed' }, a: ['Confirmed as cause'] }), { defect_type: { en: 'confirmed' }, a: ['Very likely the cause'] });
 });
+
+test("'확진 가능성 높다'가 '가능성 높음 가능성 높다'로 겹치지 않는다", () => {
+  assert.equal(f('탁한 덩어리가 있으면 콜드슬러그 확진 가능성 높다.'), '탁한 덩어리가 있으면 콜드슬러그 가능성 높다.');
+  assert.equal(f('수분 원인 확정 가능성이 높다.'), '수분 원인 가능성이 높다.');
+});

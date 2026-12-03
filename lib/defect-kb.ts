@@ -4,7 +4,7 @@
 // 수정 순서: taxonomy.md → 이 파일 → KB_VERSION bump → eval 회귀.
 import type { ResinSpec } from './resin-kb';
 
-export const KB_VERSION = 'defect-kb-v1.30';
+export const KB_VERSION = 'defect-kb-v1.31';
 
 export type Cause = {
   rank: number;
@@ -170,7 +170,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
   jetting: {
     id: 'jetting', nameKo: '제팅', nameEn: 'Jetting', phase: '충전',
     typicalSeverity: 'medium (외관)',
-    discriminators: '게이트서 시작하는 구불구불한 지렁이·뱀 줄무늬. 게이트 중심 동심원=레코드홈 / 유동방향 물결=흐름자국 / 직선=웰드라인(게이트서 시작 X)과 구분.',
+    discriminators: '게이트서 시작하는 구불구불한 지렁이·뱀 줄무늬. 게이트 중심 동심원=레코드홈 / 유동방향 물결=흐름자국 / 직선=웰드라인(게이트서 시작 X)과 구분. 게이트 앞 탁한 덩어리나 거기서 끌려 나온 줄=콜드슬러그 / 곧은 방사형 은빛 줄=은줄과도 구분(v1.31).',
     causes: [
       { rank: 1, cause: '게이트 위치·크기 부적절 + 사출속도 과고', category: 'Mold',
         baseProbability: 60,
@@ -188,7 +188,10 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     patternHints: {
       '구불구불': '제팅 특징. 게이트 속도·위치 확인.',
       '동심원': 'record_groove(레코드홈)로 재분류 검토',
+      '속도를 낮춰도·게이트를 넓혀도 그대로': '제팅이 아닐 수 있다. 닮은 불량과 감별: 노즐 선단의 찬 수지(cold_slug), 감압으로 빨려든 공기·수분 줄(silver_streak). 10~20% 단사출로 수지가 게이트에서 들어오는 모양을 본다(가는 줄기로 쏘아지면 제팅, 탁한 덩어리가 선두면 콜드슬러그). 같은 처방(속도↓·게이트 확대)을 되풀이하지 말 것.',
+      '이관·다른 기계에서는 양품': '같은 게이트로 양품이 나왔으므로 게이트 설계를 1순위로 두지 말 것. 노즐(팁·맞춤·온도), 실제 게이트 통과 속도(스크류 지름·응답 차이), 감압·건조 차이를 먼저 확인.',
     },
+    priorityLogic: '기본은 게이트 통과 속도와 게이트 배치. 단 1단 속도를 충분히 낮췄고 게이트도 넓혔는데 그대로이거나, 같은 금형이 다른 기계에서는 양품이었다면 게이트 설계(금형 수정)를 1순위로 올리지 말고 단사출 관찰과 기계 쪽 차이 확인을 먼저 둔다.',
     sharedGates: [],
     source: 'synthesis-1.3,taxonomy-3', confidence: 'estimated',
   },
@@ -864,14 +867,28 @@ export const DEFECT_KB: Record<string, DefectNode> = {
   cold_slug: {
     id: 'cold_slug', nameKo: '콜드슬러그', nameEn: 'Cold Slug', phase: '충전',
     typicalSeverity: 'medium (외관·국부 강도)',
-    discriminators: '스프루·노즐 냉각 선단(고화수지) 캐비티 유입.',
+    discriminators: '스프루·노즐 냉각 선단(고화수지) 캐비티 유입. 게이트 앞에 탁한 덩어리가 박히거나, 거기서 끌려 나온 줄(혜성 꼬리)이 게이트 부근에 남는다. 투명 수지에서는 흰 줄로 보인다. 가는 뱀 궤적=제팅 / 곧은 방사형 은빛 줄=은줄과 구분.',
     causes: [
       { rank: 1, cause: '스프루·노즐 냉각 과다', category: 'Mold',
         trigger: '노즐·핫드롭·핫러너 팁 온도 낮음. 콜드슬러그웰 없음(콜드러너).',
         evidence: '노즐온도. 금형 구조.',
-        verification: '노즐온도↑ 후 재시험.',
+        verification: '노즐온도↑ 후 재시험. 10~20% 단사출로 선두 수지가 탁한 덩어리인지 관찰.',
         adjustment: '노즐·핫드롭·핫러너 해당 구역 온도↑ 또는 단열(드룰·실끌림이 생기지 않는 범위에서), 콜드슬러그웰 추가(콜드러너).' },
+      { rank: 2, cause: '노즐과 스프루 부시의 맞춤 불량·노즐 팁 차이, 감압 과다로 선단이 식고 공기가 들어감', category: 'Machine',
+        trigger: '기계를 바꾼 뒤(이관) 발생. 노즐 R·구멍 지름이 스프루 부시와 맞지 않음. 감압(석백) 거리가 큼. 노즐 접촉 시간이 길어 팁이 식음.',
+        evidence: '이관·기계 변경 이력. 감압 설정. 노즐 온도 실측값과 설정값 차이.',
+        verification: '노즐 R·구멍 지름을 스프루 부시와 대조. 감압을 드룰이 생기지 않는 최소값으로 줄여 몇 샷 비교. 공사출로 선두 수지 상태 확인.',
+        adjustment: '노즐 팁 교체·맞춤 교정, 감압 최소화, 노즐 후퇴(스프루 브레이크) 사용 시 접촉 시간 단축.' },
+      { rank: 3, cause: '사이클 지연·대기 후 첫 샷', category: 'Method',
+        trigger: '정지 후 재가동 첫 몇 샷, 사이클이 들쭉날쭉.',
+        evidence: '발생 시점(매 샷인지 대기 후인지).',
+        verification: '연속 가동 샷과 대기 후 첫 샷 비교.',
+        adjustment: '대기 후 첫 샷 폐기, 사이클 일정하게 유지.' },
     ],
+    patternHints: {
+      '이관·기계 변경 후': '2순위(노즐 맞춤·팁·감압)를 1순위로.',
+      '매 샷 같은 자리': '대기 후 첫 샷이 아니라 노즐·슬러그웰 쪽(1·2순위).',
+    },
     source: 'synthesis-4,taxonomy-21', confidence: 'estimated',
   },
 
@@ -1286,18 +1303,43 @@ function isGateTriggered(
   return isSuperEP || hasGF;
 }
 
+/** 후보 고르기용 KB 목록: 한 줄에 'id | 이름 | 식별 포인트'. */
+export function defectIndexText(): string {
+  return Object.values(DEFECT_KB)
+    .map(n => `${n.id} | ${n.nameKo} (${n.nameEn}) | ${n.discriminators}`)
+    .join('\n');
+}
+
+/** 후보 고르기 응답에서 KB에 실제로 있는 id만 남긴다(중복 제거, 최대 2개). */
+export function parseCandidateIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const v of raw) {
+    const id = typeof v === 'string' ? v.trim().toLowerCase() : '';
+    if (id && DEFECT_KB[id] && !out.includes(id)) out.push(id);
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
 export function formatDefectGuide(
   defectType: string,
   resinSpec: ResinSpec | null,
   settings: Record<string, string>,
   advSettings: Record<string, string>,
   filler?: string,
+  // v1.31 후보 재확인: candidate=사용자가 직접 고른 유형이 아님(사진·설명으로 고른 후보), secondId=감별할 두 번째 후보 노드 id
+  opts?: { candidate?: boolean; secondId?: string },
 ): string {
   const node = getDefect(defectType);
   if (!node) return '';
+  const altNode = opts?.secondId && opts.secondId !== node.id ? DEFECT_KB[opts.secondId] : undefined;
 
   const lines: string[] = [];
   lines.push(`## 불량 추정 가이드레일 (KB ${KB_VERSION})`);
+  if (opts?.candidate) {
+    lines.push('※ 아래 불량 유형은 사용자가 직접 고른 값이 아니라 사진·설명으로 고른 후보다(확정 아님). 사진·설명과 맞는지 먼저 확인하고, 맞지 않으면 이 가이드를 쓰지 말고 직접 판단하라.');
+  }
   lines.push(`불량: ${node.nameKo} (${node.nameEn}) | ${node.phase} Phase`);
   lines.push(`phase는 결함 메커니즘이 작동하는 단계 기준으로 판정(채택 원인의 소속 시스템 아님 — 위 노드 phase는 기본값, 결함이 형성되는 단계가 다르면 그 단계로).`);
   if (node.typicalSeverity) {
@@ -1331,7 +1373,7 @@ export function formatDefectGuide(
   }
 
   // v1.30: 불량 이름에 다른 불량이 함께 적혀 있으면(복합 입력) 그 노드의 요약도 붙인다.
-  const second = getSecondaryDefect(defectType);
+  const second = altNode ? undefined : getSecondaryDefect(defectType);
   if (second) {
     lines.push(`\n### 함께 입력된 불량: ${second.nameKo} (${second.nameEn})`);
     lines.push(`식별 포인트: ${second.discriminators}`);
@@ -1341,6 +1383,18 @@ export function formatDefectGuide(
     }
     if (second.priorityLogic) lines.push(`우선순위 로직: ${second.priorityLogic}`);
     lines.push('두 불량이 한 샷에 함께 나오는 이유(공통 원인)를 먼저 찾고, 한쪽만 고치는 조치가 다른 쪽을 키우는지 확인하라.');
+  }
+  // v1.31: 사진·설명만으로는 두 불량이 갈리지 않을 때의 두 번째 후보(함께 난 불량이 아니라 닮은 불량).
+  if (altNode) {
+    lines.push(`\n### 감별할 다른 후보: ${altNode.nameKo} (${altNode.nameEn})`);
+    lines.push(`식별 포인트: ${altNode.discriminators}`);
+    for (const c of altNode.causes.slice(0, 3)) {
+      lines.push(`${c.rank}순위 [${c.category}] ${c.cause} — 활성조건: ${c.trigger}`);
+      lines.push(`  확인 방법: ${c.verification}`);
+      lines.push(`  조정안: ${c.adjustment}`);
+    }
+    if (altNode.priorityLogic) lines.push(`우선순위 로직: ${altNode.priorityLogic}`);
+    lines.push('두 후보 중 사진·설명과 더 맞는 쪽을 defect_type으로 쓰고, 둘을 가르는 확인 방법을 1순위 원인의 verification과 권고 앞 순위에 넣어라. 한 원인으로 단정하지 말 것.');
   }
 
   // 가열방식에 따른 게이트 조언 보강

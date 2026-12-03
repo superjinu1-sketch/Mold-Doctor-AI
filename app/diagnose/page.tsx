@@ -1297,6 +1297,8 @@ function DiagnoseContent() {
       const payload = {
         client_id: clientId,
         defectType: defectType === '기타 (직접 입력)' ? customDefect : defectType,
+        // 사진 자동 분류가 채운 값인지 알린다. 서버는 'ai'일 때 사진 전체와 설명으로 유형 후보를 다시 확인한다.
+        defectTypeSource: aiSuggested && defectType ? 'ai' : 'user',
         defectDescription,
         resinInfo: {
           resinType: resinType === '기타 (직접 입력)' ? customResin : resinType,

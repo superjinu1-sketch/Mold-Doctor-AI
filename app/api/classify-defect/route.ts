@@ -27,34 +27,38 @@ export async function POST(request: NextRequest) {
     }
     const body = await request.json();
 
-    // ── 인증 (extract-settings 패턴) — 크레딧/카운트 차감은 하지 않음 ──
-    const authHeader = request.headers.get('authorization') || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    if (!token) {
-      return NextResponse.json({ error: '로그인이 필요합니다.', code: 'AUTH_REQUIRED' }, { status: 401 });
-    }
-    const { data: userData, error: userErr } = await supabaseAdmin.auth.getUser(token);
-    if (userErr || !userData?.user) {
-      return NextResponse.json({ error: '로그인이 필요합니다.', code: 'AUTH_REQUIRED' }, { status: 401 });
-    }
-
-    // ── rate-limit (시간당 + 일일 이중) — user당 윈도우 카운터 ──
-    const now = new Date().toISOString();
-    const dayBucket = now.slice(0, 10);   // 2026-06-24
-    const hourBucket = now.slice(0, 13);  // 2026-06-24T13
-    const ep = 'classify-defect';
-    for (const [bucket, limit, label] of [
-      [hourBucket, CLASSIFY_HOURLY_LIMIT, '시간당'],
-      [dayBucket, CLASSIFY_DAILY_LIMIT, '일일'],
-    ] as const) {
-      const { data: rl, error: rlErr } = await supabaseAdmin.rpc('increment_api_count', {
-        p_user_id: userData.user.id, p_bucket: bucket, p_endpoint: ep, p_limit: limit,
-      });
-      if (rlErr) {
-        return NextResponse.json({ error: 'Rate limit 확인 중 오류', code: 'RL_ERROR' }, { status: 500 });
+    // eval 우회(dev 전용, /api/diagnose와 같은 조건): 앱과 같은 순서(사진 분류 → 추정)를 로컬에서 재현할 때만 쓴다.
+    const isEvalBypass = process.env.NODE_ENV !== 'production' && process.env.EVAL_AUTH_BYPASS === '1';
+    if (!isEvalBypass) {
+      // ── 인증 (extract-settings 패턴) — 크레딧/카운트 차감은 하지 않음 ──
+      const authHeader = request.headers.get('authorization') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+      if (!token) {
+        return NextResponse.json({ error: '로그인이 필요합니다.', code: 'AUTH_REQUIRED' }, { status: 401 });
       }
-      if (!(rl as { ok: boolean })?.ok) {
-        return NextResponse.json({ error: `${label} 사용 한도(${limit}회)를 초과했습니다.`, code: 'RATE_LIMIT' }, { status: 429 });
+      const { data: userData, error: userErr } = await supabaseAdmin.auth.getUser(token);
+      if (userErr || !userData?.user) {
+        return NextResponse.json({ error: '로그인이 필요합니다.', code: 'AUTH_REQUIRED' }, { status: 401 });
+      }
+
+      // ── rate-limit (시간당 + 일일 이중) — user당 윈도우 카운터 ──
+      const now = new Date().toISOString();
+      const dayBucket = now.slice(0, 10);   // 2026-06-24
+      const hourBucket = now.slice(0, 13);  // 2026-06-24T13
+      const ep = 'classify-defect';
+      for (const [bucket, limit, label] of [
+        [hourBucket, CLASSIFY_HOURLY_LIMIT, '시간당'],
+        [dayBucket, CLASSIFY_DAILY_LIMIT, '일일'],
+      ] as const) {
+        const { data: rl, error: rlErr } = await supabaseAdmin.rpc('increment_api_count', {
+          p_user_id: userData.user.id, p_bucket: bucket, p_endpoint: ep, p_limit: limit,
+        });
+        if (rlErr) {
+          return NextResponse.json({ error: 'Rate limit 확인 중 오류', code: 'RL_ERROR' }, { status: 500 });
+        }
+        if (!(rl as { ok: boolean })?.ok) {
+          return NextResponse.json({ error: `${label} 사용 한도(${limit}회)를 초과했습니다.`, code: 'RATE_LIMIT' }, { status: 429 });
+        }
       }
     }
 
@@ -78,7 +82,7 @@ export async function POST(request: NextRequest) {
     const client = new Anthropic({ apiKey });
     const response = await client.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 256,
+      max_tokens: 400,
       messages: [{
         role: 'user',
         content: [
@@ -99,9 +103,12 @@ ${VISUAL_DIFFERENTIAL}
 후보 13종(en): Short Shot, Flash, Sink Mark, Weld Line, Burn Mark, Silver Streak, Discoloration, Crack, Warpage, Void/Bubble, Jetting, Black Specks, Other
 (Black Specks = 흑점: 표면이나 내부의 작은 검은 입자. 넓은 면적 변색은 Discoloration)
 규칙: 불명확하거나 판독 어려우면 confidence='low'. 사출 불량이 안 보이면 defect_type을 비우고 confidence='low'.
+- 제품 둘레에 붙어 있는 두께 있는 덩어리(게이트 탭·오버플로우 탭·러너·스프루)는 일부러 만든 형상이지 Flash가 아니다. Flash는 PL·핀 경계의 종이처럼 얇고 불규칙한 막이 실제로 보일 때만 고른다.
+- 제품 전체를 멀리서 찍어 불량 부위가 뚜렷이 보이지 않으면 억지로 고르지 말고 defect_type을 비우고 confidence='low'.
 en 값은 위 후보 목록 문자열을 그대로 사용하세요.
 JSON 객체 하나만 반환(머리말·설명·코드펜스 없이 첫 글자가 '{'로 시작):
-{ "defect_type": { "ko": "", "en": "" }, "confidence": "high|med|low" }`,
+{ "observed": "사진에서 실제로 보이는 것(제품 형상, 붙어 있는 탭·러너, 불량 부위와 모양)을 한 문장으로", "defect_type": { "ko": "", "en": "" }, "confidence": "high|med|low" }
+observed를 먼저 쓰고, 거기 적은 것만 근거로 defect_type을 정하세요.`,
           },
         ],
       }],

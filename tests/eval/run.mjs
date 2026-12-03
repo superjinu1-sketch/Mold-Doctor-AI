@@ -46,7 +46,7 @@ const MAX_RETRIES = 5;    // 529 overloaded 재시도 (diagnose + judge 공통)
 const JUDGE_MODEL = process.env.EVAL_JUDGE_MODEL || 'claude-sonnet-5-5';
 // Haiku 4.5는 사고(thinking) 기본 꺼짐. 5세대 모델은 adaptive 사고가 기본이라 max_tokens 여유와 effort를 준다.
 const JUDGE_OPTS = /haiku-4-5/.test(JUDGE_MODEL) ? { max_tokens: 700 } : { max_tokens: 8000, output_config: { effort: 'medium' } };
-const PROMPT_VERSION = 'v21m';  // KB v1.30 전체 검토(전 순위·확인 방법 주입, 금형온도 게이트 조건, 별칭·복합 입력, 규범 정정) / 계량 불량(스크류 슬립) 가드·PMMA 보이드 배럴온도·GF 광택→섬유 백화 전환 / JSON 괄호 복구·confirmed 문맥 치환·박리 phase 분리·eval 기타 직접입력 이름 전송 / 스크류 주변속도 상한·기타 직접입력 노드 매칭 / PMMA 메커니즘 / 후속 라운드 셋팅 대조·보압 비 상향 제한 / 단정어 후처리·시도 이력 강조·압력 입력단위 표시·유압 경고·GF 판정 보강 → 캐시 무효화
+const PROMPT_VERSION = 'v21n';  // KB v1.31 유형 후보 재확인(미선택·자동 제안)·이관 단서·외관 감별(탭≠플래시, 게이트 기점 줄 3종)·제팅 닮은 불량·콜드슬러그 보강 / KB v1.30 전체 검토(전 순위·확인 방법 주입, 금형온도 게이트 조건, 별칭·복합 입력, 규범 정정) / 계량 불량(스크류 슬립) 가드·PMMA 보이드 배럴온도·GF 광택→섬유 백화 전환 / JSON 괄호 복구·confirmed 문맥 치환·박리 phase 분리·eval 기타 직접입력 이름 전송 / 스크류 주변속도 상한·기타 직접입력 노드 매칭 / PMMA 메커니즘 / 후속 라운드 셋팅 대조·보압 비 상향 제한 / 단정어 후처리·시도 이력 강조·압력 입력단위 표시·유압 경고·GF 판정 보강 → 캐시 무효화
 const CACHE_DIR = join(ROOT, 'tests/eval/.cache');
 const CACHE_TTL_MS = 7 * 24 * 3600 * 1000; // 7일
 
@@ -159,6 +159,8 @@ function buildPayload(c) {
     // 앱은 '기타 (직접 입력)'을 고르면 사용자가 쓴 이름(customDefect)을 보낸다. 리터럴을 보내면 KB 노드가 안 붙어 앱과 달라진다.
     defectType: (/^기타/.test(c.input.defect_type || '') && c.input.custom_defect) || c.input.defect_type || '',
     defectDescription: c.input.defect_description || '',
+    // 앱이 보내는 값과 같다: 'ai' = 사진 자동 분류가 채운 유형(사용자가 직접 고르지 않음).
+    ...(c.input.defect_type_source ? { defectTypeSource: c.input.defect_type_source } : {}),
     resinInfo: {
       resinType:   c.input.resin_type || '',
       filler:      '없음',
@@ -283,6 +285,25 @@ async function withRetry(fn, label = '') {
 }
 
 /* ── LLM-as-judge ───────────────────────────────────── */
+// 채점기 응답 해석. 근거 문장(reasoning) 안의 따옴표·줄바꿈 때문에 JSON이 깨지는 일이 반복됐다
+// (12/3 전체 회귀에서 0점 2건, 모두 재실행하면 통과). 깨지면 숫자·불리언 필드만 정규식으로 살린다.
+function parseJudgeJson(txt) {
+  const body = txt.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(body); } catch { /* 아래에서 복구 */ }
+  const block = body.match(/\{[\s\S]*\}/)?.[0] ?? body;
+  try { return JSON.parse(block); } catch { /* 아래에서 복구 */ }
+  const num = k => { const m = block.match(new RegExp(`"${k}"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)`)); return m ? Number(m[1]) : undefined; };
+  const bool = k => { const m = block.match(new RegExp(`"${k}"\\s*:\\s*(true|false|null)`)); return m ? JSON.parse(m[1]) : undefined; };
+  const score = num('score'), rc = num('root_cause_score'), rec = num('rec_score');
+  if (score === undefined || rc === undefined || rec === undefined) throw new Error('채점 JSON을 읽을 수 없음');
+  const rm = block.match(/"reasoning"\s*:\s*"([\s\S]*)/);
+  const reasoning = (rm ? rm[1].replace(/"\s*\}?\s*$/, '').replace(/\s+/g, ' ') : '') + ' [채점 JSON 복구]';
+  return {
+    score, root_cause_score: rc, rec_score: rec, phase_ok: bool('phase_ok'), severity_ok: bool('severity_ok'),
+    trap_avoided: bool('trap_avoided') ?? null, pass: score >= PASS_THRESHOLD, reasoning,
+  };
+}
+
 async function judgeCase(c, aiRaw, client) {
   const aiResult = (() => { try { return JSON.parse(aiRaw); } catch { return null; } })();
   if (!aiResult) return { score: 0, pass: false, reasoning: 'AI 응답 JSON 파싱 실패', phase_ok: false, trap_avoided: null };
@@ -353,7 +374,7 @@ trap_avoided는 hard case가 아니면 null. pass = score >= 70.`;
       messages: [{ role: 'user', content: prompt }],
     }), 'judge');
     const txt = (res.content.find(b => b.type === 'text')?.text ?? '').trim(); // 사고 블록이 앞에 올 수 있다
-    const j = JSON.parse(txt.replace(/^```json\s*/i,'').replace(/\s*```$/,''));
+    const j = parseJudgeJson(txt);
     const ju = res.usage;
     j._judgeUsage = { in: ju.input_tokens, out: ju.output_tokens, model: JUDGE_MODEL };
     // phase·severity는 문자열 비교라 코드로 채점한다(11/25: judge가 허용 phase를 오답 처리, 같은 응답에 68/82로 흔들림).

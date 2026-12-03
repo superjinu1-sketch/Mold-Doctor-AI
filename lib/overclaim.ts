@@ -31,7 +31,9 @@ export function softenOverclaim(text: string): string {
       .replace(/\b(is|are|was|were)\s+confirmed\s+by\b/gi, '$1 strongly supported by')
       .replace(/(거의\s*)?확진(적으로|적|됨)?/g, '가능성 높음')
       .replace(/확정(적으로|적|됨)/g, '가능성 높음')
-      .replace(/(원인|분류|추정)\s*확정/g, '$1 가능성 높음'),
+      .replace(/(원인|분류|추정)\s*확정/g, '$1 가능성 높음')
+      // "확진 가능성 높다"처럼 원문에 이미 '가능성'이 뒤따르면 치환 결과가 "가능성 높음 가능성 높다"로 겹친다(12/3 실측).
+      .replace(/가능성이?\s*높음\s+(?=가능성)/g, ''),
   )
     .replace(/\bconfirms\b/gi, 'strongly suggests')
     .replace(/\bdefinitively\b|\bdefinitely\b/gi, 'most likely')

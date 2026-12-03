@@ -80,3 +80,39 @@ test('금형온도 공통 조언: GF라도 입력값이 권장 범위 안이면 
   assert.equal(has({}, 'GF(유리섬유)'), true);                                                // 미입력 GF: 확인 조언
   assert.equal(has({}, '없음'), false);
 });
+
+// ── v1.31 유형 후보 재확인 ──────────────────────────────
+test('후보 id는 KB에 있는 것만, 중복 없이 최대 2개', async () => {
+  const { parseCandidateIds } = await import('../../lib/defect-kb.ts');
+  assert.deepEqual(parseCandidateIds(['jetting', 'cold_slug', 'silver_streak']), ['jetting', 'cold_slug']);
+  assert.deepEqual(parseCandidateIds(['Jetting', 'jetting', 'no_such_node']), ['jetting']);
+  assert.deepEqual(parseCandidateIds('jetting'), []);
+  assert.deepEqual(parseCandidateIds(undefined), []);
+});
+
+test('후보 목록에는 모든 노드가 id와 식별 포인트로 들어간다', async () => {
+  const { defectIndexText, DEFECT_KB } = await import('../../lib/defect-kb.ts');
+  const lines = defectIndexText().split('\n');
+  assert.equal(lines.length, Object.keys(DEFECT_KB).length);
+  assert.ok(lines.some(l => l.startsWith('cold_slug | ')));
+});
+
+test('후보로 붙은 가이드는 확정이 아님을 밝히고 두 번째 후보의 확인 방법을 싣는다', async () => {
+  const { formatDefectGuide } = await import('../../lib/defect-kb.ts');
+  const g = formatDefectGuide('jetting', null, {}, {}, undefined, { candidate: true, secondId: 'cold_slug' });
+  assert.match(g, /사용자가 직접 고른 값이 아니라/);
+  assert.match(g, /감별할 다른 후보: 콜드슬러그/);
+  assert.match(g, /확인 방법: .*단사출/);
+  // 사용자가 직접 고른 유형은 기존과 같다(후보 문구 없음).
+  const plain = formatDefectGuide('젯팅 (Jetting)', null, {}, {});
+  assert.doesNotMatch(plain, /사용자가 직접 고른 값이 아니라|감별할 다른 후보/);
+  // 같은 노드를 두 번째 후보로 주면 무시한다.
+  assert.doesNotMatch(formatDefectGuide('jetting', null, {}, {}, undefined, { secondId: 'jetting' }), /감별할 다른 후보/);
+});
+
+test('제팅·콜드슬러그 노드에 이관 단서와 닮은 불량 감별이 있다', async () => {
+  const { DEFECT_KB } = await import('../../lib/defect-kb.ts');
+  assert.ok(Object.keys(DEFECT_KB.jetting.patternHints).some(k => k.includes('이관')));
+  assert.equal(DEFECT_KB.cold_slug.causes.length, 3);
+  assert.match(DEFECT_KB.cold_slug.causes[1].verification, /감압/);
+});
