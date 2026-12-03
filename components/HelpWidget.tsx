@@ -1,7 +1,9 @@
 'use client';
 
 // AI 도움말 위젯(help-desk-widget-v1). 플로팅 FAB(말풍선+"도움말"/"Help" pill) + 바텀시트(모바일)/
-// 플로팅 패널(데스크톱) 문답. /diagnose에서는 숨김(진단 화면 자체 UI와 겹침 방지).
+// 플로팅 패널(데스크톱) 문답. /diagnose에서는 떠 있는 버튼만 숨긴다(하단 '추정 시작' 바와 겹침 방지).
+// 그 화면에서는 ☰ 메뉴의 '도움말'이 'md:open-help' 이벤트로 연다(2026-12-03: 앱의 홈이 추정 화면이 되면서
+// 앱에서 도움말에 닿을 길이 없어졌던 것).
 // 로그인 유저는 Bearer 토큰 첨부(서버가 10회/일 판정), 비로그인은 서버가 IP로 3회/일 판정.
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
@@ -41,6 +43,13 @@ export default function HelpWidget() {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, loading]);
 
+  // ☰ 메뉴의 '도움말'(Navbar)에서 여는 통로.
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener('md:open-help', onOpen);
+    return () => window.removeEventListener('md:open-help', onOpen);
+  }, []);
+
   const send = useCallback(async (question: string) => {
     const q = question.trim();
     if (!q || loading) return;
@@ -74,13 +83,13 @@ export default function HelpWidget() {
     }
   }, [loading, locale, user]);
 
-  if (pathname?.startsWith('/diagnose')) return null;
+  const hideFab = !!pathname?.startsWith('/diagnose');
 
   const chips = [t('help.chip1'), t('help.chip2'), t('help.chip3'), t('help.chip4')];
 
   return (
     <>
-      <button
+      {!hideFab && <button
         type="button"
         onClick={() => setOpen(true)}
         className={`fixed right-4 z-40 flex items-center gap-2 min-h-[var(--touch-cta)] px-4 rounded-full bg-brand text-on-brand font-semibold text-body shadow-lg hover:bg-brand-ink transition-colors ${liftForBottomBar ? 'bottom-[calc(6rem+env(safe-area-inset-bottom,var(--safe-area-inset-bottom,0px)))]' : liftForStickyCta ? 'bottom-24' : 'bottom-5'}`}
@@ -90,7 +99,7 @@ export default function HelpWidget() {
           <path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
         </svg>
         <span>{t('help.fab')}</span>
-      </button>
+      </button>}
 
       {open && (
         <>

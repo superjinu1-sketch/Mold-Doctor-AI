@@ -365,6 +365,17 @@ export default function Navbar() {
                   {label}
                 </Link>
               ))}
+              {/* 도움말 — 추정 화면에는 떠 있는 도움말 버튼이 없어(하단 바와 겹침) 메뉴에서 연다. HelpWidget이 이벤트를 받는다. */}
+              <button
+                type="button"
+                onClick={() => { setMenuOpen(false); window.dispatchEvent(new Event('md:open-help')); }}
+                className="text-faint hover:text-ink hover:bg-surface-sunken px-3 py-3 rounded-lg text-sm font-medium transition-colors min-h-[44px] flex items-center gap-2 text-left"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                </svg>
+                {nt('help.fab')}
+              </button>
 
               {/* Mobile auth */}
               {!loading && !user && (
