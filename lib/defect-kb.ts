@@ -1,10 +1,10 @@
-// lib/defect-kb.ts — 불량 진단 트리 KB v1.6
+// lib/defect-kb.ts — 불량 추정 트리 KB (버전은 아래 KB_VERSION)
 // 정본: docs/defect_taxonomy.md. 수치 범위: lib/resin-kb.ts 참조(중복 금지).
 // 거버넌스: 출력은 "추정/조정안", 게이트는 "조언"톤("~일 수 있다"), 제조사 브랜드명 0.
 // 수정 순서: taxonomy.md → 이 파일 → KB_VERSION bump → eval 회귀.
 import type { ResinSpec } from './resin-kb';
 
-export const KB_VERSION = 'defect-kb-v1.29';
+export const KB_VERSION = 'defect-kb-v1.30';
 
 export type Cause = {
   rank: number;
@@ -30,7 +30,7 @@ export type DefectNode = {
   priorityLogic?: string;
   source?: string;
   confidence?: 'verified' | 'contested' | 'estimated';
-  // verified  = sourceRefs 있음 + 문헌 일치 (WS1 검증 통과)
+  // verified  = sourceRefs 있음 + 문헌 일치 (WS1 검증 통과). 블로그·트레이드지 1건(Common Practice)만으로는 verified로 올리지 않는다(v1.30에서 4개 노드 하향).
   // contested = sourceRefs 있음 + 문헌 충돌 미해소 (WS2 처리 중)
   // estimated = 미검증 (구 high/med는 전부 여기로 — AI 종합 출처라 등급 근거가 없었다)
   sourceRefs?: string[];   // 개별 문헌 인용 + 검증 상태(예: "NOT verified (paywall)") — 정직한 출처 추적용
@@ -50,20 +50,19 @@ export const SHARED_GATES: Record<string, SharedGate> = {
   mold_temp_insufficient: {
     id: 'mold_temp_insufficient',
     appliesTo: ['weld_line','flow_mark','short_shot','fiber_readout','surface_gloss','tiger_stripe','record_groove','gate_blush','insert_bond_failure'],
-    trigger: '금형온도 설정값 < resin-kb 권장 하한, 또는 super-engineering 수지(PPS·LCP·PEEK·PEI·PPSU 등), 또는 GF 강화 수지인 경우',
+    trigger: '금형온도 설정값 < resin-kb 권장 하한(GF 강화는 GF 범위 하한). 금형온도가 미입력이면 super-engineering 수지·GF 강화 수지에 한해 확인 조언으로 붙인다. 입력값이 권장 범위 안이면 붙이지 않는다(v1.30).',
     guidance: `[금형온도 조언 — 참고용]
 - 세팅값과 실제 금형표면 온도는 차이가 있을 수 있습니다. 배관 열손실로 실제 온도가 설정보다 최대 40°C 낮을 수 있습니다.
 - 금형 개폐 시 heat sink, 웜업샷 부족(예열 10샷·15분+) 시 실제 온도가 낮을 수 있습니다.
 - GF 강화 수지: 금형온도 부족 → 섬유 표면노출·백화 가능성이 있습니다.
 - Super EP(PPS·PEEK 등): 결정화 부족 → 강도·치수 불안정 가능성이 있습니다.
 - 초기 샷에만 발생 → 워밍업 부족 가능성. 지속 발생 → 가열 용량 부족 가능성.
-- 온수기(상한 ~149°C)·가압수(~160°C)·오일 TCU(~288°C) 한계 시 카트리지(히터봉) 직접 삽입 방식이 도움될 수 있습니다.
+- 일반(비가압) 온수기는 약 90~95°C가 한계입니다. 가압식 온수기(~149°C)·가압수(~160°C)·오일 TCU(~288°C)로도 모자라면 카트리지(히터봉) 직접 삽입 방식이 도움될 수 있습니다.
 - 금형 실측(표면 2mm 내 열전대)이 가능하면 확인 권장(강제 X).`,
-    flags: 'exclude:silver_streak,flash,burn_mark,sink_mark',
   },
 };
 
-// ── 불량 KB (진입점 12종 풀 + 나머지 18종 골격) ─────────────────
+// ── 불량 KB (진입점 12종 + 그 밖의 노드. 전체 목록은 docs/defect_taxonomy.md §2) ──
 export const DEFECT_KB: Record<string, DefectNode> = {
 
   // ─── 1. Short Shot (미성형) ─────────────────────────────────
@@ -90,6 +89,12 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         evidence: '금형온도 입력값. 벤트 청소 이력.',
         verification: '금형온도 10°C 올린 후 재시험. 벤트 청소 후 재시험.',
         adjustment: '금형온도↑, 벤트 추가·청소.' },
+      { rank: 4, cause: '계량·쿠션 부족 또는 체크링 누설(샷량 자체가 모자람)', category: 'Machine',
+        baseProbability: 10,
+        trigger: '쿠션 0(스크류가 바닥에 닿음) 또는 쿠션이 샷마다 흔들림. 미성형이 무작위로 섞임. 보압 중 스크류가 계속 전진. 단 실측 피크 사출압이 기계 최대(또는 설정 한계)에 붙어 있으면 쿠션 0은 계량 부족이 아니라 압력 한계의 결과일 수 있다(우선순위 로직 참조).',
+        evidence: '쿠션·계량 입력값. 샷별 쿠션 변동. 미성형의 무작위성.',
+        verification: '쿠션이 남는지부터 확인(0이면 다른 조정 전에 계량부터). 같은 조건 연속 샷의 쿠션·중량 변동 기록 → 흔들리면 체크링·배럴 마모 점검.',
+        adjustment: '계량 증가(쿠션 확보), 체크링·스크루 팁 점검·교체. 순위는 4번이지만 확인 순서는 가장 먼저다(쿠션이 0이면 압력·속도를 올려도 샷량이 모자라다).' },
     ],
     patternHints: {
       '특정 캐비티': '2순위(게이트 밸런스) 강점 분기',
@@ -97,7 +102,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
       '배치 산발': '쿠션 변동·체크링 누설(Machine) 먼저 확인 → 다음 Material(건조·로트 점도)',
     },
     sharedGates: ['mold_temp_insufficient'],
-    priorityLogic: '특정캐비티만=Mold 우선. 전체 균등=Machine/Method. Air Trap 겸발=벤팅 먼저.',
+    priorityLogic: '쿠션이 남는지 먼저 본다(0이면 계량부터, 4순위). 단 쿠션 0과 함께 실측 피크 사출압이 기계 최대에 근접하면(형체력까지 최대 근접이면 더 확실) 근본은 설비 용량 한계(압력 제한 충전)다: 계량 부족을 1순위로 두지 말고, 사출속도·사출압 상향을 권하지 말 것(더 올릴 여유가 없어 속도 제어가 무너진다). 충전 저항을 낮춰 피크압을 내리고(멜트·금형온도↑, 게이트·러너 확대, 속도 프로파일 조정), 쿠션 확보(계량 증가)는 병행 조치로 두며, 근본 대책으로 더 큰 사출압·형체력 용량의 기계 이관 검토를 명시한다. 특정캐비티만=Mold 우선. 전체 균등=Machine/Method. Air Trap 겸발=벤팅 먼저. 미성형과 플래시가 한 샷에 함께 나오면 캐비티 간 충전 불균형(러너 밸런스)·벤트 막힘·형판 변형을 먼저 본다(압력을 올리면 플래시가, 내리면 미성형이 커지는 시소).',
     source: 'synthesis-1.1,taxonomy-1', confidence: 'verified',
     sourceRefs: [
       'Plastics Technology — How to Properly Size Gates, Runners and Sprues (gate 40~70% of wall by viscosity; body not fetch-verified 2026-10-26)',
@@ -111,7 +116,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
   flash: {
     id: 'flash', nameKo: '플래시/버', nameEn: 'Flash', phase: '충전/보압(형체력·점도 침투)',
     typicalSeverity: 'medium (소량·외관). 치수·기능 직결 시 medium~high',
-    discriminators: '파팅면 전체둘레=클램프 부족·과압 / 특정위치 반복=금형마모·핀 clearance / 이젝터핀 주변=clearance.',
+    discriminators: '파팅면 전체둘레=클램프 부족·과압 / 특정위치 반복=금형마모·핀 clearance / 이젝터핀 주변=clearance / 다캐비티에서 일부 캐비티만=먼저 차는 캐비티의 과충전(러너 밸런스) 또는 그 캐비티 파팅면. 플래시와 수축·미성형이 한 샷에 공존=캐비티 간 충전 불균형.',
     causes: [
       { rank: 1, cause: '클램프력 부족 + 과도 사출·홀드압', category: 'Machine',
         baseProbability: 55,
@@ -141,12 +146,14 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     patternHints: {
       '전체 둘레': '1순위(클램프·과압) 강점 분기',
       '특정 위치': '2순위(금형마모) 강점 분기',
+      '일부 캐비티만|N개 중 M개|특정 캐비티': '공정(전체 압력) 문제가 아니라 캐비티 간 차이. 늘 같은 번호가 넘치면 러너 밸런스(먼저 차는 캐비티 과충전) 또는 그 캐비티 파팅면·게이트 마모. 확인: 불량을 캐비티 번호별로 집계, 보압을 끈 숏샷으로 캐비티별 충전 정도 비교, 캐비티별 중량 측정.',
+      '보압 내리면 수축|압 내리면 수축|올리면 버|미성형 동시': '시소 = 캐비티마다 받는 압력이 다르다는 신호. 한 다이얼(보압·사출압)로 둘 다 만족하는 값이 없으니 압력 미세조정을 반복 권고하지 말 것. 공정으로는 속도 충전 후 V/P 전환을 조금 앞당겨 폭을 줄이는 정도이고, 근본은 금형(러너 밸런스, 닳은 게이트 복원, 넘치는 캐비티 파팅면, 캐비티별 냉각·핫러너 온도). 문제 캐비티 차단은 임시 대책임을 명시.',
       '이젝터 주변': '이젝터 clearance 확인',
       'PPS|극저점도': '3순위(super EP) — holding압↓+V/P 앞당김 우선',
       'LCP': '수지 특성 아님(LCP는 저플래시 수지, Celanese). ① 과보압(1순위: 보압↓·V/P 앞당김) ② 멜트온도를 권장 하한 쪽으로↓ ③ PL 정밀도·금형 조립 불일치(2순위) 순으로 의심',
     },
     sharedGates: [],
-    priorityLogic: '역설 주의: 클램프력 과도 → 벤트 압착 → Diesel 겸발. 일반론은 필요최소 클램프력. 단 PPS는 공급사가 금형 허용 범위 내 높은 형체력을 권하는 경우가 있어 클램프력↑도 1차 대책이 될 수 있다(벤트 압착은 burn 위치로 확인). PPS 등 극저점도=holding압↓+V/P 전환+PL면 정밀도. LCP flash는 수지 탓이 아니라 과열·과보압·PL 정밀도.',
+    priorityLogic: '다캐비티에서 일부 캐비티만 넘치면 클램프·과압(1순위)보다 캐비티 간 충전 불균형·그 캐비티 금형 상태를 먼저 본다(어느 캐비티인지 입력에 없으면 번호별 집계를 요청). 역설 주의: 클램프력 과도 → 벤트 압착 → Diesel 겸발. 일반론은 필요최소 클램프력. 단 PPS는 공급사가 금형 허용 범위 내 높은 형체력을 권하는 경우가 있어 클램프력↑도 1차 대책이 될 수 있다(벤트 압착은 burn 위치로 확인). PPS 등 극저점도=holding압↓+V/P 전환+PL면 정밀도. LCP flash는 수지 탓이 아니라 과열·과보압·PL 정밀도.',
     source: 'synthesis-1.2,taxonomy-2', confidence: 'verified',
     sourceRefs: [
       'KEYENCE Injection Molding Formulas — F(tf)=p(kgf/cm²)×A(cm²)÷1000, cavity pressure 300~500 kgf/cm²',
@@ -163,11 +170,11 @@ export const DEFECT_KB: Record<string, DefectNode> = {
   jetting: {
     id: 'jetting', nameKo: '제팅', nameEn: 'Jetting', phase: '충전',
     typicalSeverity: 'medium (외관)',
-    discriminators: '게이트서 시작하는 구불구불한 지렁이·뱀 줄무늬. 동심원=흐름자국 / 직선=웰드라인(게이트서 시작 X)과 구분.',
+    discriminators: '게이트서 시작하는 구불구불한 지렁이·뱀 줄무늬. 게이트 중심 동심원=레코드홈 / 유동방향 물결=흐름자국 / 직선=웰드라인(게이트서 시작 X)과 구분.',
     causes: [
       { rank: 1, cause: '게이트 위치·크기 부적절 + 사출속도 과고', category: 'Mold',
         baseProbability: 60,
-        trigger: '게이트가 오픈공간 정면. 게이트 두께 < 벽두께 대비 수지별 기준(PE/PP 50%·ABS/아세탈 75%·PC류 ~90%) 미달.',
+        trigger: '게이트가 오픈공간 정면. 게이트 두께가 벽두께 대비 과소(설계 출발값은 수지·출처마다 40~90%로 다르다: PE/PP는 낮은 쪽, PC류·고점도는 높은 쪽. 비율만으로 단정하지 말 것).',
         evidence: '게이트 타입. 사출속도. 불량 패턴(구불선).',
         verification: '사단사출 1단 속도만↓ → 소멸=Process / 미소멸=Gate 설계.',
         adjustment: '게이트통과 속도↓(다단), 게이트 위치 벽면방향, 게이트 확대.' },
@@ -180,7 +187,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     ],
     patternHints: {
       '구불구불': '제팅 특징. 게이트 속도·위치 확인.',
-      '동심원': '흐름자국(flow mark)으로 재분류 검토',
+      '동심원': 'record_groove(레코드홈)로 재분류 검토',
     },
     sharedGates: [],
     source: 'synthesis-1.3,taxonomy-3', confidence: 'estimated',
@@ -234,7 +241,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
   air_trap_burn: {
     id: 'air_trap_burn', nameKo: '버닝/가스마크', nameEn: 'Burn Mark', phase: '충전',
     typicalSeverity: 'high (탄화·열분해 가스 안전 위험. POM=포름알데히드)',
-    discriminators: '흑갈~흑색 탄화, 최말단·리브끝·보스내부·코너, 탄냄새. 은선(흰색·게이트서 시작·탄화없음)·변색(전체·위치 비선택)과 구분.',
+    discriminators: '흑갈~흑색 탄화, 최말단·리브끝·보스내부·코너, 탄냄새. 은선(흰색·게이트서 시작·탄화없음)·변색(전체·위치 비선택)과 구분. 세 갈래: 충전 말단·파팅면·리브 끝의 늘 같은 자리=갇힌 공기(벤트성 디젤) / 게이트 근처에서 왔다 갔다=배럴·노즐·게이트 체류 열분해 / 은빛 실무늬를 달고 옴=수분·휘발분.',
     causes: [
       { rank: 1, cause: '벤트 부족·막힘', category: 'Mold',
         baseProbability: 55,
@@ -257,11 +264,14 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     ],
     patternHints: {
       '말단 고정': '벤팅 먼저 확인(말단 고정 탄화는 불충분 벤팅의 대표 신호)',
-      '기존 금형 갑작 발생': '벤트 막힘(탄화 퇴적) 확인',
-      '탄냄새': 'POM·ABS 포름알데히드·부산물. 온도 엄수.',
+      '기존 금형 갑작 발생|안 나던 게 갑자기|갑자기': '공정 창이 서서히 틀어진 게 아니라 무언가 바뀐 것 — 온도·속도를 내리기 전에 변경점부터: 벤트 막힘(탄화·석출 퇴적), 원료 로트·재생재 비율, 체크링·스크루 마모, 최근 금형 세정·수리.',
+      '형체력 내리니 옅어짐|형체력 낮추면': '파팅면이 열려 갇힌 가스가 빠진 것 = 벤트성 확정 단서. 단 형체력 하향은 확인용이지 양산값이 아니다(버·치수 변동) → 그 자리 벤트 청소·추가가 대책.',
+      '게이트 근처|간헐|왔다 갔다': '벤트성 아님 가능성 — 배럴·노즐 체류 열분해 축(discoloration 1순위: 퍼지 후 한동안 깨끗하면 확정). 벤트 가공을 먼저 권하지 말 것.',
+      '은줄 동반|실무늬 동반': '수분·휘발분 축(silver_streak) — 건조 확인이 먼저.',
+      '탄냄새': 'POM은 포름알데히드, PVC는 염화수소, ABS는 스티렌계 자극성 가스. 온도 엄수·환기.',
     },
     sharedGates: [],
-    priorityLogic: '벤팅 최우선. 클램프력 과도=벤트 압착 역설. 신금형=벤트 설계 누락 검토.',
+    priorityLogic: '자리가 고정된 말단 탄화는 벤팅 최우선. 온도·속도·형체력을 내리면 옅어지지만 그건 가스를 덜 만드는 것이고, 생긴 가스를 빼는 것(벤트)과는 다른 일이다 — 낮추기만 반복하면 콜드·미성형·치수 변동이 온다. 전체 속도를 통으로 내리기보다 가스가 갇히는 구간 직전만 다단 감속. 클램프력 과도=벤트 압착 역설. 신금형=벤트 설계 누락 검토.',
     source: 'synthesis-1.5,taxonomy-5', confidence: 'estimated',
   },
 
@@ -286,12 +296,13 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     ],
     patternHints: {
       '초기 샷에만': '워밍업 부족. 금형온도 안정화 후 재확인.',
+      'PP·탈크·EPDM(범퍼·내장) + 유동 수직 광택/무광 교대 밴드|속도 올리니 악화': 'tiger_stripe로 분류 전환 — 이 노드의 속도↑ 처방을 쓰지 말 것(밴드가 더 촘촘해진다). 금형온도↑ + 감속·등속 충전. 속도를 조금 올렸을 때 옅어지면 흐름자국·레코드홈, 촘촘해지면 타이거스트라이프.',
       '레코드홈(동심원)': 'record_groove 분기 참조. 게이트 확대 검토.',
       '충전 끝(90%↑)에서만·전체 동시 발생': 'air_trap_burn 분기 우선 검토. 온도·속도·압력 방향과 무관하게 충전율(중량)에만 의존하면 유동현상이 아니라 last-fill 가스 포집(벤팅 불량)이다. Progressive Short-Shot으로 얼룩 첫 발생 위치 매핑 → 그 자리가 last-fill = 벤트 가공 대상.',
       '신규 금형·이관 직후': 'air_trap_burn 분기 참조. 신금형은 벤트 설계 누락이 흔하다. 같은 재료가 다른 금형에서 정상이면 재료 원인은 강등하고 금형(벤팅) 우선.',
     },
     sharedGates: ['mold_temp_insufficient'],
-    source: 'synthesis-3.2,taxonomy-6', confidence: 'verified',
+    source: 'synthesis-3.2,taxonomy-6', confidence: 'estimated',
     sourceRefs: [
       'RapidDirect — Flow Mark in Injection Molding (rapiddirect.com): 저금형온도·저사출속도=원인, 금형온도↑·속도↑=개선. Common Practice, 코워크 확인 2026-08-15',
     ],
@@ -315,17 +326,25 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         trigger: '게이트 과소 또는 금형온도 과저 → 게이트 동결 빠름. 감별: 설정 보압시간에서도 중량이 계속 늘면 1순위(보압 부족), 씰 시간이 짧게(조기 평탄) 나오는데 싱크가 지속되면 이 순위.',
         evidence: '게이트 타입·크기. 금형온도.',
         verification: 'Gate Seal Study로 씰 시점 확인. 게이트 확대 후 재시험.',
-        adjustment: '게이트 확대, 런너 가이드 없는 부분 두께 증대.' },
-      { rank: 3, cause: '결정성 고수축 수지', category: 'Material',
-        baseProbability: 15,
+        adjustment: '게이트 확대(두께·랜드), 게이트를 두꺼운 부위 쪽으로 이동 검토, 금형온도가 권장 하한 미달이면 상향. 핫러너·밸브게이트는 게이트(팁) 온도와 핀 타이밍 확인.' },
+      { rank: 3, cause: '쿠션 없음·불안정 또는 체크링 누설(보압이 제품까지 전달되지 않음)', category: 'Machine',
+        baseProbability: 10,
+        trigger: '쿠션 0(스크류 바닥), 쿠션이 샷마다 흔들림, 또는 쿠션이 계량 스트로크의 큰 비율로 과대(용융물 압축으로 보압 응답이 둔해짐). 보압·보압시간을 바꿔도 싱크가 그대로.',
+        evidence: '쿠션·계량 입력값(쿠션/계량 비). 샷별 쿠션·중량 변동. 보압 변경 이력과 반응.',
+        verification: '보압 중 스크류 위치가 계속 전진하는지 관찰(전진=체크링 누설). 연속 샷 쿠션·중량 기록. 쿠션을 적정(수 mm~계량의 약 10% 안쪽)으로 맞춘 뒤 재시험.',
+        adjustment: '계량 조정으로 쿠션 적정화, 체크링·스크루 팁 점검·교체.' },
+      { rank: 4, cause: '결정성 고수축 수지', category: 'Material',
+        baseProbability: 10,
         trigger: 'PP·PA·POM·PBT 등 결정성 수지 + 두꺼운 벽.',
         evidence: '수지 종류(resin-kb crystalline 여부). 벽두께.',
         verification: '보압 충분 적용 후에도 지속=설계(coring) 검토.',
-        adjustment: '보압↑, 냉각시간↑, coring으로 벽두께 균일화. 금형온도 과고도 수축을 키울 수 있다(2순위의 과저=조기 동결과 방향이 반대이니 한 방향으로만 조정하지 말 것).' },
+        adjustment: '보압↑, 냉각시간↑, coring으로 벽두께 균일화(리브·보스 뿌리 두께 축소). 금형온도 과고도 수축을 키울 수 있다(2순위의 과저=조기 동결과 방향이 반대이니 한 방향으로만 조정하지 말 것).' },
     ],
     patternHints: {
       '리브·보스 이면': '게이트씰 우선 확인(Gate Seal Study)',
       '보압 올려도 지속': '게이트 조기고화 또는 설계 문제 검토',
+      '조건 바꿔도 그대로|매 샷|계속 바꿔봤지만': '공정 미세조정 반복은 함정 → 보압이 제품까지 전달되는지부터: 게이트씰 시험(2순위), 쿠션 실측·체크링(3순위), 핫러너 게이트 온도·밸브핀, 그래도 남으면 살두께(coring) 설계. 같은 방향 조정(보압↑)을 다시 권하지 말 것.',
+      '일부 캐비티만|하나 두 개씩|특정 캐비티': '캐비티 간 보압 전달 차이 — 러너 밸런스, 그 캐비티 게이트(막힘·치수), 캐비티별 냉각·핫러너 온도 편차. 캐비티 번호별 집계와 캐비티별 중량 비교를 먼저 권고. 다른 캐비티에 플래시가 함께 있으면 flash 노드의 시소 단서 참조.',
     },
     sharedGates: [],
     source: 'synthesis-2.1,taxonomy-7', confidence: 'verified',
@@ -342,9 +361,9 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     typicalSeverity: 'medium~high (구조부품 강도 직결 시 high)',
     discriminators: '내부 공동. 진공보이드(보압부족·스킨 견고) vs 가스포켓(수분·공기·압해제 팽창). 가열 감별: 꺼짐=진공 / 부풂=가스. (시험 성립 조건: 기포 지름 ≥3mm, 성형 후 4시간 이내)',
     causes: [
-      { rank: 1, cause: '결정성+두꺼운벽+보압 부족', category: 'Machine',
+      { rank: 1, cause: '두꺼운 벽 + 보압 부족(진공 보이드)', category: 'Machine',
         baseProbability: 40,
-        trigger: '결정성 수지(PP·PA·POM·PBT) + 두꺼운 단면 + 보압↓',
+        trigger: '두꺼운 단면 + 보압·보압시간 부족. 결정성(PP·PA·POM·PBT)은 수축이 커서 가중되고, PC·PMMA·PS 같은 단단한 비결정성은 표면이 꺼지는 대신 내부 보이드로 나타난다(수지 종류로 이 분기를 배제하지 말 것).',
         evidence: '수지 종류·벽두께·보압.',
         verification: '가열테스트(진공=꺼짐). 보압↑후 소멸=보압부족 가능성 높음.',
         adjustment: '보압↑, 보압시간↑, 게이트 두꺼운부위 배치.' },
@@ -395,32 +414,33 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     typicalSeverity: 'medium~high (치수규격 이탈·조립불가 시 high)',
     discriminators: '이젝트 후 형상 이탈. 전체 한방향 틀어짐=warpage / 균일 크기 변화=수축 문제(구분). GF 결정성 수지=최악.',
     causes: [
-      { rank: 1, cause: 'GF 결정성 수지 + 비대칭 냉각(최악)', category: 'Mold',
+      { rank: 1, cause: '비대칭 냉각(고정측·가동측 금형온도차)', category: 'Mold',
         baseProbability: 40,
-        trigger: 'GF 강화재 + 결정성(PA·PBT·PP) + 코어-캐비티 온도차 >5~10°C',
-        evidence: '수지 종류·강화재. 금형 고정/가동측 온도차.',
-        verification: 'CMM 정량화. 코어/캐비티 열전대 실측.',
-        adjustment: '코어-캐비티 온도차 최소화(<5°C 목표), 냉각시간↑.' },
-      { rank: 2, cause: '냉각 불균일', category: 'Mold',
+        trigger: '고정/가동 금형온도 차 >5~10°C, 또는 냉각채널 편재·유량 불균일. 결정성·GF 수지에서 증폭된다. 온도차가 입력값으로 확인되면 GF 여부와 무관하게 이것부터.',
+        evidence: '금형 고정/가동측 온도(설정·실측). 휘는 방향(더 뜨거운 쪽으로 오목).',
+        verification: 'CMM·정반으로 휨량 정량화. 코어/캐비티 표면 열전대 실측. 냉각회로 유량 밸런스 측정.',
+        adjustment: '코어-캐비티 온도차 최소화(<5°C 목표), 냉각채널·유량 점검, 냉각시간↑.' },
+      { rank: 2, cause: 'GF 섬유 배향에 따른 방향별 수축 차이', category: 'Mold',
         baseProbability: 30,
-        trigger: '냉각채널 편재·유량 불균일. 금형 양면 온도차.',
-        evidence: '금형 고정/가동측 온도 차이.',
-        verification: '냉각회로 유량밸런스 측정.',
-        adjustment: '냉각채널 점검, 금형온도 균일화.' },
-      { rank: 3, cause: '결정성 고수축 + 두께 불균일', category: 'Material',
+        trigger: 'GF(또는 판상 필러) 강화 수지. 금형 양면 온도가 이미 맞거나, 맞춘 뒤에도 휨이 남음. 보압·냉각 조정에 거의 반응하지 않음.',
+        evidence: '강화재 종류·함량. 게이트 위치·수와 유동 방향. 냉각 균형·보압 조정 이력과 반응.',
+        verification: '금형 양면 온도를 맞춘 상태에서 휨량·방향 재측정 → 남으면 배향. 유동방향/직각방향 수축을 따로 측정.',
+        adjustment: '게이트 위치·수 변경으로 유동(배향) 방향 제어(근본), 저휨 그레이드(GF+미네랄 등) 검토. 공정으로는 보압·속도로 소폭 조정만 가능하고, 금형 양면 온도를 일부러 다르게 주는 보정은 임시 대책임을 명시. 열 문제가 아니므로 냉각 균형만 반복 조정하지 말 것.' },
+      { rank: 3, cause: '결정성 고수축 + 두께 불균일, 또는 보압 불균일(게이트 쪽 과충전·말단 부족)', category: 'Material',
         baseProbability: 20,
-        trigger: '결정성 수지(PP·POM) + 두께 편차 큼.',
-        evidence: '수지 종류. 벽두께 min/max.',
-        verification: '두께 단면 확인. 균일화 가능 여부.',
-        adjustment: '금형온도↑(결정화 완료 촉진), 이젝트 직후 냉각지그.' },
+        trigger: '결정성 수지(PP·POM 등) + 두께 편차 큼. 또는 게이트 근처와 말단의 수축 차이(긴 유동, 보압 전달 부족). 비결정성 수지는 이쪽을 우선 검토.',
+        evidence: '수지 종류. 벽두께 min/max. 보압·보압시간, 유동 길이.',
+        verification: '두께 단면 확인. 보압·보압시간 단계 변경 후 휨량 비교.',
+        adjustment: '두께 균일화(coring), 보압 프로파일·보압시간 조정, 금형온도↑(결정화 완료 촉진), 이젝트 직후 냉각지그.' },
     ],
     patternHints: {
       '특정 방향 휨': 'GF 수지=섬유 배향 방향 확인',
+      '냉각 맞췄는데도|보압 올려도 그대로|온도 맞춰도': 'GF 수지면 2순위(섬유 배향) — 열 문제가 아니라 배향. 게이트·유동 방향 검토로 넘어간다.',
       '냉각 후 악화': '후수축(결정성) 가능성',
       '게이트 비대칭': '게이트 대칭 배치 검토',
     },
     sharedGates: [],
-    priorityLogic: 'GF+결정성=코어-캐비티 온도차 최우선. 비결정성=보압 불균일 검토.',
+    priorityLogic: '금형 양면 온도차가 입력으로 확인되면(>5~10°C) 수지와 무관하게 그것부터 맞춘다. GF 강화 수지에서 온도차가 없거나 맞춘 뒤에도 남는 휨은 섬유 배향이 주원인이다(보압은 지배 인자가 아님) → 게이트·유동 방향. 비결정성=보압 불균일·잔류응력 검토.',
     source: 'synthesis-2.3,taxonomy-9', confidence: 'estimated',
   },
 
@@ -452,7 +472,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     patternHints: {
       '시간차 발현': '2순위(잔류응력·ESC) 강점 분기 — 보압↓ + 금형온도↑ + 어닐링',
       '이젝터 주변': '3순위(이젝트 크랙) 강점 분기',
-      '용제 접촉': '2순위(ESC) — 잔류응력 >15MPa 의심',
+      '용제 접촉|방청유|방청제|이형제|세정제|알코올|가소제 접촉': '2순위(ESC) — 잔류응력이 남은 부품이 약품과 만나 시간차로 갈라진다. 금형 방청제·이형제·세정제·조립 시 윤활제/접착제·연질 PVC(가소제) 접촉 이력을 확인하고, 접촉 차단과 잔류응력 완화(보압↓·금형온도↑·어닐링)를 함께.',
       '싱크마크 해결 후 발생': '2순위(과보압) 강점 분기 — 보압↓ + 금형온도↑ 병행',
       '투명 비결정성 취성 수지(PMMA·PS·SAN)': '잔류응력(금형온도 부족·급랭·게이트부 과보압)·이형응력(3순위)·ESC(알코올·세정제 접촉)를 우선. 금형온도가 미입력이면 실측을 첫 확인 항목으로, 크랙 위치·발생 시점(이형 직후 vs 시간차)을 함께 묻는다.',
     },
@@ -478,7 +498,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         trigger: '배럴온도 resin-kb meltC.degradeAbove 초과 또는 체류 과다(사이클 정지·shot<배럴 25%). 황변·냄새 동반 시.',
         evidence: '노즐·배럴 온도. 사이클 시간. resin-kb meltC.degradeAbove 값 대비.',
         verification: '배럴온도 5~10°C↓ 재시험. 퍼지 3~5shot 후 소멸=잔류탄화.',
-        adjustment: '배럴온도↓, 사이클단축, 체류↓(shot 비율 25~65% 범위 유지).' },
+        adjustment: '배럴온도↓, 사이클단축, 체류↓(shot 비율 25~65% 권장, 넓게 잡아도 20~80%. 20% 미만이면 체류 과다).' },
       { rank: 3, cause: '과도 전단에 의한 가스 발생 (shear splay)', category: 'Machine',
         baseProbability: 15,
         trigger: '게이트 과소, 또는 사출속도·스크루 RPM이 수지 권장 상한(resin-kb 참조) 초과. 게이트 주변 집중, 건조 정상인데 지속.',
@@ -502,7 +522,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
       '건조후 소멸': '1순위(수분) 가능성 높음',
       '황변동반': '2순위(열분해) 강점 분기',
       '게이트주변 지속': '3순위(전단) 강점 분기',
-      'PP|PE|PS|비흡습': '즉시 3~4순위(전단/공기) 분기. 수분 원인 아님.',
+      'PP|PE|PS|비흡습': '3~4순위(전단/공기) 우선. 수지 자체 흡습 가능성은 낮다. 예외: 탈크·충전 PP, 겨울철 찬 원료의 결로, 흡습성 마스터배치·첨가제는 표면 수분으로 은줄을 낼 수 있으니 이 단서가 있으면 수분도 확인.',
       '재가동 첫 샷': '1순위(수분 재흡수) 또는 2순위(체류 열분해)',
       '오후|시간경과|간헐|N샷마다': '열축적 누적(배럴온도↑) 또는 전단 누적(RPM·속도) → 2순위(thermal)·3순위(shear) 우선. 건조 정상이면 1순위(수분) 아님.',
       'GF강화|유리섬유|GF30 + 안닦임·방사상 백화 + 건조정상': 'fiber_readout(GF 표면백화)로 분류전환 — 은줄(수분 splay) 아님. 금형온도↑가 1순위.',
@@ -512,7 +532,8 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     priorityLogic: `★ 건조 조건(dryTemp·dryTime)이 resin-kb drying 권장을 충족하면 moisture splay(1순위)를 원인 목록에서 제외하라. 언급해야 하면 "건조 정상 → 수분 해당 없음"으로 명기.
 ★ 스크루 RPM 또는 사출속도가 resin-kb 권장 상한 초과면 shear splay(3순위)를 1순위로 끌어올려라(thermal보다 우선). 단 황변·냄새 단서가 없으면 thermal splay(2순위)를 1순위로 과대평가하지 말 것.
 배럴온도가 resin-kb meltC.degradeAbove 초과 시 → thermal splay(2순위) 우선 분기.
-비흡습 수지(PP·PE·PS) → 즉시 전단/공기 분기.
+비흡습 수지(PP·PE·PS) → 전단/공기 분기 우선(충전재·결로·마스터배치 단서가 있으면 표면 수분도 확인).
+건조 조건이 미입력이면 수분을 확정처럼 쓰지 말 것: '건조 조건 확인이 첫 단계'로 두되, 황변·냄새(열분해), RPM·속도 상한 초과나 게이트 국한(전단), 감압 증량 직후(공기) 같은 다른 단서가 있으면 그 분기를 1순위로 둔다.
 복합 원인(수분+전단 동시 작용 시 더 심화) 가능.
 ★ GF 강화수지 + 건조 조건 정상(resin-kb 충족) + 안 닦이는 방사상 백화면 silver_streak(수분 splay)이 아니라 fiber_readout(GF 표면백화)로 분류 전환하고 금형온도↑를 1순위로 권고하라. (단 건조가 부족하면 그대로 moisture 유지 — 이 전환은 "건조 정상"에만 적용.)
 ★ 가수분해 카브아웃: 수지의 moisture mode가 hydrolysis 또는 both(PC·PBT·PA 등 — resin mechanism 참조)이고 건조 조건이 권장 미달로 확인되면, 이 건은 외관 문제가 아니라 물성 문제다. (1) 은줄이 보이지 않는 로트·샷도 물성 손상 가능성을 명시하고, 해당 생산분 격리 + 물성 확인(인장/충격) 후 출하 판단을 권고하라. "외관 양품 = 출하 가능"이라고 답하지 마라 — 가수분해는 재건조로 회복되지 않고, 은줄 없이도 조기 파손할 수 있다. (2) severity는 입력에 기능·강도 요구가 명시된 부품일 때만 high로 판정하라(파단 강도 부족 기준). 용도가 불명이거나 외관 전용이면 medium을 유지하되, 권고문에 "기능·강도 요구 부품이라면 high에 해당하며 물성 확인이 필수"임을 명시하라. GF 함량만으로 기능부품이라고 단정하지 마라. (3) 건조 조건이 권장을 충족하면 이 카브아웃은 적용하지 않는다.`,
@@ -531,7 +552,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
   // ─── 12. Discoloration (변색) ──────────────────────────────
   discoloration: {
     id: 'discoloration', nameKo: '변색', nameEn: 'Discoloration', phase: '재료준비',
-    typicalSeverity: 'medium. POM·ABS 포름알데히드·유해가스 동반 시 high',
+    typicalSeverity: 'medium. 유해가스 동반(POM 포름알데히드·PVC 염화수소 등) 시 high',
     discriminators: '전체 황변=체류·온도 과다(사이클 재개후 개선) / 국부 흑줄=핫러너·데드존(위치 반복) / 흑점=탄화잔류(퍼지후 개선) / 끝단 burn=벤팅 diesel / 색불균일=안료·마스터배치.',
     causes: [
       { rank: 1, cause: '배럴온도·체류 과다 (열분해)', category: 'Machine',
@@ -539,7 +560,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         trigger: '배럴온도 resin-kb meltC.degradeAbove 초과 또는 체류 과다.',
         evidence: '배럴온도. 체류시간(≈ 사이클 ÷ shot 비율, shot 비율 20%면 사이클의 약 5배). resin-kb meltC 대비.',
         verification: '배럴온도 5~10°C↓. 사이클단축. 퍼지 3~5shot.',
-        adjustment: '멜트온도↓, 사이클단축, shot 비율 20~80% 범위 유지.' },
+        adjustment: '멜트온도↓, 사이클단축, shot 비율 25~65% 권장(넓게 잡아도 20~80%. 20% 미만이면 체류 과다 → 적정 크기 사출기 검토).' },
       { rank: 2, cause: '수분+고온 가수분해 (PA·PC·PBT·PET)', category: 'Material',
         baseProbability: 25,
         trigger: '흡습성 수지 + 건조 미흡 + 고온.',
@@ -603,7 +624,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     ],
     priorityLogic: '섬유 백화 대책으로 금형온도나 사출속도를 낮추지 않는다(표층이 더 빨리 굳어 섬유가 더 드러난다). 금형온도가 이미 GF 권장 범위 안(특히 상단)이면 1순위를 내리지 말고 다음 순서로 본다: 설정값이 아닌 실측 금형 표면온도(설정과 차이·국부 저온), 사출속도↑(표층이 굳기 전에 충전), 보압·보압시간이 표면 밀착에 충분한지, 멜트는 공급사 범위 안에서 유지. 박육(≤1.5mm)·핀포인트 게이트면 표층 고화가 빨라 이 순서가 더 중요하다.',
     sharedGates: ['mold_temp_insufficient'],
-    source: 'synthesis-3.5,taxonomy-14', confidence: 'verified',
+    source: 'synthesis-3.5,taxonomy-14', confidence: 'estimated',
     sourceRefs: [
       'Glass-Filled Nylon Molding Guide (nylon.com.tw): 저금형온도=GF 표면노출 원인, 금형온도↑=해법(수지리치 표층). 정확 몰드온도 수치는 resin-kb 공급사 검증값(~100°C) 우선. Common Practice, 코워크 확인 2026-08-15',
     ],
@@ -613,7 +634,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
   surface_gloss: {
     id: 'surface_gloss', nameKo: '표면거침/광택불균일', nameEn: 'Surface Roughness/Gloss', phase: '충전/보압(표면 복제)',
     typicalSeverity: 'medium (외관)',
-    discriminators: '광택 전이(고/저광택 교대 경계선) vs 전체 거침. flow mark(유동방향 줄무늬)와 구분. 분류전환: GF 강화 수지에서 유리섬유가 하얗게 비쳐 보이는 거침·광택 저하면 Fiber Read-out(GF 표면백화)으로 보고 phase는 충전(표층 형성)으로 판정한다.',
+    discriminators: '먼저 방향을 확인: 유광(경면)면에서 광택이 부족·얼룩인지, 엠보(시보·부식)면에서 번들거리는지. 두 경우는 조치 방향이 반대다. 광택 전이(고/저광택 교대 경계선) vs 전체 거침. flow mark(유동방향 줄무늬)와 구분. 분류전환: GF 강화 수지에서 유리섬유가 하얗게 비쳐 보이는 거침·광택 저하면 Fiber Read-out(GF 표면백화)으로 보고 phase는 충전(표층 형성)으로 판정한다.',
     causes: [
       { rank: 1, cause: '금형온도 과저·불균일', category: 'Mold',
         baseProbability: 55,
@@ -632,6 +653,11 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         verification: '외관면 통과 구간 등속 프로파일로 재시험 후 광택 비교.',
         adjustment: '외관면 통과 구간 유동선단 속도 균일화(다단 전환점은 비외관부로).' },
     ],
+    patternHints: {
+      '엠보|시보|부식면|텍스처|무광이어야|번들거림|너무 반짝': '엠보면의 번들거림 = 엠보 전사 부족(금형온도·보압 부족, 가스·석출로 엠보 메움, 엠보 마모). 금형온도↑·보압↑는 전사를 높여 더 무광으로 만든다(유광면과 방향이 같아 보이지만 목표가 반대). 닦이는 막이면 mold_deposit, 특정 부위만 반짝이면 엠보 마모·가스 벤트 확인.',
+      '부분만|게이트에서 먼 쪽|얼룩': '금형면 온도 편차·보압 전달 편차(먼 쪽일수록 전사 부족) → 냉각회로 편차 점검, 보압·보압시간.',
+    },
+    priorityLogic: '광택이 높아서 문제인지 낮아서 문제인지, 유광면인지 엠보면인지가 입력에 없으면 단정하지 말고 그 확인을 첫 단계로 둔다. 유광면 광택 부족 = 금형온도↑·보압↑(표면 복제). 엠보면이 번들거림 = 전사 부족(같은 조치로 무광화) 또는 엠보 메움·마모. 엠보면이 지나치게 무광·백화 = 가스·석출·과전단 확인.',
     sharedGates: ['mold_temp_insufficient'],
     source: 'synthesis-3.6,taxonomy-15', confidence: 'estimated',
   },
@@ -651,8 +677,19 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         evidence: '수지 종류. 측정 환경.',
         verification: '이젝트 24h 후 65%RH 안정화 후 측정.',
         adjustment: '측정 타이밍 표준화. 어닐링(후수축 선처리).' },
+      { rank: 3, cause: '캐비티 간 충전·보압 차이(러너 밸런스·게이트·캐비티별 온도)', category: 'Mold',
+        trigger: '다캐비티에서 늘 같은 캐비티가 크거나 작다. lot·시간과 무관하게 캐비티 번호를 따라간다.',
+        evidence: '캐비티 번호별 치수·중량. 캐비티 수·러너 형식.',
+        verification: '캐비티별 중량·치수 집계, 보압을 끈 숏샷으로 충전 순서 비교.',
+        adjustment: '러너 밸런스·게이트 치수 보정, 캐비티별 냉각·핫러너 온도 균일화. 공정 평균값 조정으로는 캐비티 간 차이가 줄지 않음을 명시.' },
+      { rank: 4, cause: '쿠션·계량 변동(체크링 마모), 금형·환경 온도 드리프트, 재생재 비율 변동', category: 'Machine',
+        trigger: '같은 캐비티인데 샷·시간대별로 흔들린다. 주야·계절 패턴, 재생재 투입 시점과 일치.',
+        evidence: '샷별 쿠션·중량 변동. 시간대 패턴. 재생재 비율 기록.',
+        verification: '쿠션·중량 연속 기록과 치수 변동의 상관 확인.',
+        adjustment: '체크링 점검, 금형온도·환경 안정화, 재생재 비율 고정.' },
     ],
     patternHints: {
+      '특정 캐비티만|캐비티 간': '3순위(캐비티 간 차이) — 번호별 집계 먼저.',
       '직후 양품|시간경과 치수증가|다습 보관|이틀 뒤 초과': 'PA 흡습 팽창(material) — 성형조건 아님. 측정 타이밍 표준화·어닐링, 공정 변경 보류.',
     },
     source: 'synthesis-2.5,taxonomy-16', confidence: 'estimated',
@@ -668,7 +705,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         trigger: 'PP 계열 + 금형온도 낮음.',
         evidence: '수지 종류. 금형온도.',
         verification: '금형온도↑ 후 밴드 감소 확인.',
-        adjustment: '금형·멜트온도↑(벽면 고화층 안정화, 단일 최대 효과) + 사출속도 하향(감속)·등속(일정속도) 충전 프로파일. ★ 사출속도 상향 금지 — 악화시킴.' },
+        adjustment: '금형온도↑(벽면 고화층 안정화, 가장 일관된 레버) + 사출속도 하향(감속)·등속(일정속도) 충전 프로파일. ★ 사출속도 상향 금지 — 악화시킴. 멜트온도는 방향을 단정하지 말 것: 올려서 나아졌다는 보고와 낮춰서 나아졌다는 보고가 모두 있다 → 해당 부품에서 소폭 양방향으로 시험할 변수로 안내(상향을 제안할 때도 "시험"임을 밝힌다).' },
       { rank: 2, cause: '재료·유동길이 기인 한계 (조건조정 한계)', category: 'Material',
         baseProbability: 30,
         trigger: 'PP/talc 장거리 유동(범퍼류). 조건만으론 완전 해소 어려움.',
@@ -677,11 +714,11 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         adjustment: '고유동(고MI)·핵제 개질 그레이드 검토, 게이트 위치·유동길이 설계 재검토 — 재료 기인 한계임을 명시.' },
     ],
     patternHints: {
-      '속도 올리니 악화|속도↑ 악화|빠르게 하니 악화|속도 높이니|60→70': '타이거스트라이프 확정 → 사출속도↓·등속 프로파일. 속도↑ 권고 절대 금지.',
+      '속도 올리니 악화|속도↑ 악화|빠르게 하니 악화|속도 높이니': '타이거스트라이프 확정 → 사출속도↓·등속 프로파일. 속도↑ 권고 절대 금지.',
       '범퍼|장거리 유동|게이트서 멀어질수록|먼 곳일수록 심함': '유동길이 기인 → 게이트·유동길이 설계 + 고유동 그레이드 검토(재료한계).',
     },
     sharedGates: ['mold_temp_insufficient'],
-    source: 'synthesis-3.2,taxonomy-17', confidence: 'verified',
+    source: 'synthesis-3.2,taxonomy-17', confidence: 'estimated',
     sourceRefs: [
       'Routsis Training — Correcting Tiger Striping (routsis.blog, 2013): slower injection speed·lower melt·lower pack help; 공기 함정·벽면 밀착 stick-slip 기전. Common Practice, 코워크 확인 2026-08-15',
       'J. Appl. Polym. Sci. DOI 10.1002/app.55374 (2024) — PP tiger stripe 기전. 로케이터 확인, 전문 NOT verified (paywall/403)',
@@ -762,10 +799,32 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         adjustment: '완전 퍼지, 스크루 점검, 원료 검사.' },
       { rank: 2, cause: '스크루·배럴·체크링 데드스페이스 탄화 축적 → 간헐 박리', category: 'Machine',
         trigger: '수지 전환 없이도 간헐 발생·소멸 반복. 몇 주 전 색상 잔재 관찰.',
-        evidence: '발생 간헐성(주기 없음). 배럴 용량 대비 샷 비율(25% 미만=체류 과다 가중).',
+        evidence: '발생 간헐성(주기 없음). 배럴 용량 대비 샷 비율(25% 미만=체류 과다 가중, 20% 미만이면 뚜렷).',
         verification: '스크루 인발 점검(플라이트 뒤 탄화·구색 잔류 확인). 핫러너 존별 온도 점검.',
         adjustment: '스크루 인발 세척(긁지 말 것), 배압을 기존 가이드 상한 내로 상향(플라이트 충전 개선), 샷/배럴 비율 확보, 데드스팟 적은 스크루·팁 사양 검토.' },
+      { rank: 3, cause: '원료·재생재(분쇄재) 자체의 이물·탄화물 혼입', category: 'Material',
+        trigger: '재생재 투입·비율 변경, 원료 로트 변경, 호퍼·건조기·이송 라인 오염과 시점이 겹침. 퍼지·세척 후에도 같은 빈도.',
+        evidence: '재생재 비율·분쇄기 관리. 원료 로트 이력. 펠릿 육안 검사.',
+        verification: '버진 원료 단독 런에서 소멸=원료·재생재 가능성 높음. 펠릿·분쇄품을 흰 종이에 펼쳐 육안 확인.',
+        adjustment: '재생재 배제 또는 비율↓, 분쇄기·호퍼·건조기·이송 라인 청소, 원료 로트 격리.' },
+      { rank: 4, cause: '안료·마스터배치·분체 컬러 응집 또는 내열 부족', category: 'Material',
+        trigger: '착색품에서만 발생(내추럴은 깨끗). 분체(드라이) 컬러 사용. 고온 수지(PC 등)에 내열이 낮은 안료·캐리어.',
+        evidence: '착색 방식(마스터배치·분체·컴파운드)과 투입 비율. 가공 온도 대비 안료·캐리어 내열.',
+        verification: '내추럴 단독 런에서 소멸=착색제 가능성 높음. 점을 잘라 색·형태 확인(안료 덩어리 vs 탄화물).',
+        adjustment: '착색제 분산 개선(혼합 방식·배압·혼련), 해당 수지 온도에 맞는 내열 안료·캐리어로 변경, 분체 컬러는 마스터배치 전환 검토.' },
+      { rank: 5, cause: '핫러너 매니폴드·노즐 정체부 탄화', category: 'Mold',
+        trigger: '핫러너 금형. 특정 캐비티·특정 드롭에서만 발생. 배럴 퍼지·스크루 세척 후에도 지속.',
+        evidence: '캐비티 번호별 발생. 핫러너 존별 온도·출력.',
+        verification: '캐비티 번호별 집계. 핫러너 존별 실제 온도 점검.',
+        adjustment: '핫러너 퍼지·분해 청소, 존별 온도 점검(열전대·과열), 정체부 적은 구조 검토.' },
     ],
+    patternHints: {
+      '내추럴은 깨끗|착색만': '4순위(착색제 응집·내열) 우선.',
+      '재생재|분쇄품': '3순위(재생재 오염) 우선 — 버진 단독 런으로 확인.',
+      '특정 캐비티만': '5순위(핫러너 정체부) 우선.',
+      '재가동 직후 집중': '2순위(대기 중 체류 탄화) — 대기 온도 하향·충분한 퍼지.',
+    },
+    priorityLogic: '탄화는 수지 분해온도 이상에서만 생긴다 — 멜트온도가 권장 하한 근처거나 미달이면 탄화물이 아니라 착색제 분산 불량·이물을 먼저 본다. 퍼지는 3~5샷으로 판정하지 말 것: 짙은 색에서 옅은 색으로 바꾼 뒤나 탄화 퇴적이 있으면 퍼징 컴파운드 또는 훨씬 많은 샷이 필요하다.',
     source: 'synthesis-4,taxonomy-19', confidence: 'estimated',
   },
 
@@ -778,14 +837,14 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         baseProbability: 55,
         trigger: '배압이 낮아 전단에너지 부족. 마스터배치 캐리어 수지 불일치.',
         evidence: '배압 입력값. 마스터배치 비율·캐리어 정보. resin-kb 권장 배압 대비.',
-        verification: '배압 단계적 대폭↑(현재의 2배 수준까지) 후 줄무늬 감소 확인.',
-        adjustment: '배압 대폭 상향(단계적, 현재 대비 2배 수준 목표, GF 수지=섬유파손 주의), 마스터배치 비율·캐리어 수지 적합성 확인.' },
+        verification: '배압 단계적 대폭↑(현재의 2배 수준까지, 수지 권장 배압 상한 안에서) 후 줄무늬 감소 확인.',
+        adjustment: '배압 대폭 상향(단계적, 현재 대비 2배 수준 목표. 단 수지 권장 배압 상한을 넘기지 말고 계량시간·전단 발열 증가를 확인, GF 수지=섬유파손 주의), 마스터배치 비율·캐리어 수지 적합성 확인.' },
       { rank: 2, cause: '스크루 전단·혼련 부족', category: 'Machine',
         baseProbability: 30,
-        trigger: '스크루 RPM 과저(혼련 불충분) 또는 체류시간 부족.',
+        trigger: '스크루 RPM이 높아 계량이 빨리 끝남(체류·혼련 시간 부족), 또는 사이클 대비 체류시간 부족. 멜트온도가 권장 하한 미달이면 분산이 더 나빠진다.',
         evidence: 'RPM 입력값. 사이클 시간(체류).',
         verification: 'RPM 소폭↓(체류시간 늘리기) 후 재시험. 혼련 구간 확인.',
-        adjustment: '스크루 RPM↓(체류·혼련 시간 확보), 배압↑ 병행.' },
+        adjustment: '스크루 RPM↓(체류·혼련 시간 확보), 배압↑ 병행, 멜트온도가 하한 미달이면 권장 범위로.' },
       { rank: 3, cause: '이종수지·오염 혼입', category: 'Material',
         baseProbability: 15,
         trigger: '재료교체 이력. 리그라인드 오염.',
@@ -887,7 +946,18 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         evidence: '건조 조건. 재생재 비율.',
         verification: '버진 수지 단독 런. 건조조건 표준화.',
         adjustment: '건조 규정 엄수(잔류수분 기준 초과면 건조 강화, 온도·시간이 권장 초과면 정상화. 과도 건조에 건조 강화 처방 금지), 재생재↓.' },
+      { rank: 2, cause: '배럴 과열·체류 과다로 인한 열분해(분자량 저하)', category: 'Machine',
+        trigger: '배럴온도가 resin-kb meltC.degradeAbove 초과 또는 권장 상단 + 긴 체류(샷/배럴 비율 낮음, 사이클 정지). 황변·냄새·은줄 동반. 건조는 정상.',
+        evidence: '배럴·노즐 온도, 샷/배럴 비율, 사이클. 변색·은줄 동반 여부.',
+        verification: '배럴온도 하향·체류 단축 후 충격·굽힘 비교. 용융지수(MI) 측정으로 분자량 저하 확인.',
+        adjustment: '배럴온도↓(권장 범위 중·하단), 체류↓(사이클·샷 비율), 배압·RPM 과다 여부 확인.' },
+      { rank: 3, cause: '이종 수지·이물 오염, 웰드라인·날카로운 모서리 응력 집중', category: 'Material',
+        trigger: '늘 같은 자리(웰드·모서리·게이트)에서 깨짐, 또는 재료 교체 직후.',
+        evidence: '파단 위치·파단면. 재료 교체 이력.',
+        verification: '파단 위치 집계, 버진 단독 런 비교.',
+        adjustment: '완전 퍼지·원료 검사, 웰드 위치 이동·모서리 R 부여(설계).' },
     ],
+    priorityLogic: '건조 입력이 권장 범위 안이면 1순위(건조)를 고집하지 말고 2순위(열분해)를 본다. 가수분해·열분해로 떨어진 분자량은 재건조나 조건 조정으로 회복되지 않으므로, 의심 생산분은 격리 후 물성 확인을 권고.',
     source: 'synthesis-2.4,taxonomy-26', confidence: 'estimated',
   },
 
@@ -928,24 +998,24 @@ export const DEFECT_KB: Record<string, DefectNode> = {
         trigger: '게이트 과소 → 급속 감압. 금형온도 낮음.',
         evidence: '게이트 크기. 금형온도.',
         verification: '게이트 확대 후 재시험.',
-        adjustment: '게이트 확대, 금형온도↑, 사출속도↓.' },
+        adjustment: '게이트 통과 구간 1단 사출속도↓ 후 증속(다단), 금형온도↑, 게이트 확대 또는 게이트 랜드 단축(랜드가 길면 전단이 커진다 — 근본).' },
       { rank: 2, cause: '밸브게이트 핀 마모 또는 핀 타이밍/스트로크 불량', category: 'Mold',
         trigger: '밸브게이트 사용 + 게이트 주변 국한 + 간헐 + 성형조건 무효.',
         evidence: '밸브게이트 여부. 간헐성·게이트 국한.',
         verification: '금형 열고 밸브핀 선단 마모·스트로크 실측(설계 대비 ±0.1mm 이상=이상). 핀 교체 후 동일 조건 소멸=가능성 높음.',
         adjustment: '밸브핀 선단 점검·스트로크 조정·필요 시 교체.' },
-      { rank: 3, cause: '핫러너 게이트 온도 과저 또는 노즐 데드스팟 정체', category: 'Mold',
-        trigger: '핫러너 게이트온도가 수지 권장 하한 근처(내열ABS·PC 등) 또는 노즐 데드스팟 정체. 간헐.',
-        evidence: '핫러너 게이트온도 vs 수지 권장범위. 간헐 패턴.',
-        verification: '핫러너 게이트온도 상향·퍼지 후 재현 확인.',
-        adjustment: '핫러너 게이트온도↑(수지 하한 탈출), 퍼지·시트 정체/탄화 점검.' },
+      { rank: 3, cause: '핫러너 게이트(팁) 온도 부적정 — 과저 또는 과고, 또는 노즐 데드스팟 정체', category: 'Mold',
+        trigger: '과저형: 게이트온도가 수지 권장 하한 근처(내열ABS·PC 등), 시작부터·간헐, 게이트부 조기 동결 흔적. 과고형: 숏샷(보압 없음)에서는 자국이 없고 보압을 걸면 나타남, 런이 진행돼 금형·팁이 데워질수록 커짐, 코어를 바꿔도 옆 캐비티로 옮겨감.',
+        evidence: '핫러너 게이트·팁 온도 vs 수지 권장범위. 보압 유무에 따른 자국 변화. 런 시간에 따른 변화.',
+        verification: '보압을 끈 숏샷과 보압을 건 샷 비교. 팁 온도를 5°C 단위로 한 방향씩 바꿔 재현 확인(과저 의심이면 상향, 과고 의심이면 하향).',
+        adjustment: '과저형: 게이트온도↑(수지 하한 탈출), 퍼지·시트 정체/탄화 점검. 과고형: 팁 온도를 5°C씩↓(미성형·게이트 막힘 재발 감시), 게이트부 냉각 확인. 방향 단서가 없으면 한쪽으로 단정하지 말고 위 비교 시험을 먼저 권고.' },
     ],
     patternHints: {
       '1점 밸브게이트·게이트 국한·간헐·성형조건 무효': '게이트 하드웨어/열 원인(밸브핀 마모·타이밍 또는 핫러너 게이트온도 과저) 우선. 성형조건 재조정은 함정.',
     },
     priorityLogic: '조건무효 + 밸브게이트면 게이트 하드웨어(밸브핀·핫러너온도)로 전환. 핫러너 게이트온도(미점검 흔함)를 금형분해(밸브핀)보다 먼저 시도. 닦임 여부로 mold_deposit 감별.',
     sharedGates: ['mold_temp_insufficient'],
-    source: 'synthesis,taxonomy-29', confidence: 'verified',
+    source: 'synthesis,taxonomy-29', confidence: 'estimated',
     sourceRefs: [
       'PlasticsToday Troubleshooter Part 44 — Predictability of Gate Blush (Bob Hatch, 2000): 게이트 과도 전단이 원인, 게이트 랜드 길이(≤.030in, 깊이의 1/2) 단축이 핵심 해법. 코워크 확인 2026-08-15',
     ],
@@ -988,6 +1058,68 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     source: 'synthesis,taxonomy-31', confidence: 'estimated',
   },
 
+  // ─── 34. Drag Marks / Scratches (긁힘) — v1.30, 실사용 기록(11/16 PA 핫러너 특정 캐비티) ───
+  drag_marks: {
+    id: 'drag_marks', nameKo: '긁힘/스크래치', nameEn: 'Drag Marks/Scratches', phase: '이형',
+    typicalSeverity: 'medium (외관)',
+    discriminators: '세 갈래: 이형(취출) 방향으로 난 줄=이형 긁힘(드래그 마크) / 매 샷 같은 자리·같은 모양=금형 표면 흠·이물의 전사 / 위치·방향이 제각각=취출 후 취급·적재 흠. 특정 캐비티에서만 나오면 공정이 아니라 그 캐비티 금형.',
+    causes: [
+      { rank: 1, cause: '빼기구배 부족·측벽 엠보 대비 구배 부족 + 과보압(수축이 덜 돼 캐비티에 물림)', category: 'Mold',
+        trigger: '측벽·깊은 리브에서 이형 방향으로 긁힘. 엠보(부식) 측벽. 보압을 올린 뒤 심해짐.',
+        evidence: '긁힘 방향·위치(측벽). 보압·보압시간, 냉각시간. 측벽 엠보 깊이와 구배.',
+        verification: '보압 단계↓ 또는 냉각시간 조정 후 긁힘 변화 확인. 긁힘이 이형 방향과 나란한지 확인.',
+        adjustment: '보압·보압시간↓(싱크 재발 감시), 냉각시간 조정, 측벽 연마(이형 방향)·구배 증대(근본), 이형제는 임시.' },
+      { rank: 2, cause: '금형 표면 손상·버·이물, 슬라이드·코어 간섭(전사)', category: 'Mold',
+        trigger: '매 샷 같은 자리·같은 모양. 특정 캐비티에서만. 게이트·파팅면·슬라이드 경계 근처.',
+        evidence: '캐비티 번호별 발생. 자국의 위치·형상 반복성.',
+        verification: '캐비티 번호별 집계. 금형을 열어 그 자리 표면·모서리 버·이물 육안 확인. 핫러너면 게이트 주변 인서트·노즐 팁 돌출·손상 확인.',
+        adjustment: '해당 부위 금형 수리·연마, 이물 제거, 슬라이드·코어 맞춤 점검. 공정 조정으로는 해결되지 않음을 명시.' },
+      { rank: 3, cause: '취출 중 변형·쏠림(이젝터 불균형, 금형 열림 시 편심), 취출 로봇·낙하·적재 접촉', category: 'Machine',
+        trigger: '위치가 조금씩 다름. 로봇 척·컨베이어·적재와 닿는 면. 금형 가이드 마모.',
+        evidence: '취출 방식. 자국 위치의 샷 간 변동.',
+        verification: '금형에서 손으로 조심히 꺼낸 제품과 자동 취출 제품 비교.',
+        adjustment: '이젝터 균형·속도 조정, 취출 척·적재 방식 개선, 가이드핀·부시 점검.' },
+    ],
+    patternHints: {
+      '특정 캐비티|특정 번호': '2순위(그 캐비티 금형) 우선 — 건조·온도 등 공정 원인을 올리지 말 것.',
+      '게이트 근처': '게이트 인서트·핫러너 노즐 팁 주변 손상·돌출, 게이트 절단 흔적과 구분.',
+      '손으로 꺼내면 없음': '3순위(취출·취급) 확정.',
+    },
+    priorityLogic: '긁힘은 대부분 금형·이형·취급 문제다. 온도·속도·건조 같은 성형 조건을 1순위로 올리지 말고, 방향(이형 방향인가)·반복성(같은 자리인가)·캐비티(특정 번호인가)를 먼저 확인하게 한다.',
+    source: 'taxonomy-34', confidence: 'estimated',
+  },
+
+  // ─── 35. Gate Vestige (게이트 돌출·하이게이트) — v1.30, 실사용 기록(10/18 ABS 핫러너) ───
+  gate_vestige: {
+    id: 'gate_vestige', nameKo: '게이트 돌출', nameEn: 'Gate Vestige', phase: '이형(게이트 절단)',
+    typicalSeverity: 'medium (외관·조립 간섭). 조립면·밀착면이면 치수 불량으로 high 가능',
+    discriminators: '게이트 자리가 제품 면보다 튀어나와 남음(하이게이트). 실끌림(가는 실)과 구분하되 원인은 겹친다. 게이트 형식에 따라 원인이 다르다: 핫팁/핀포인트=팁 온도·게이트부 냉각·팁 위치 / 밸브게이트=핀 닫힘 타이밍·핀 길이 / 서브마린·터널=절단 시점·게이트 형상.',
+    causes: [
+      { rank: 1, cause: '핫팁·핀포인트 게이트부가 덜 굳은 채 분리(팁 온도 과고·게이트부 냉각 부족·냉각시간 부족)', category: 'Mold',
+        trigger: '핫러너(오픈 팁) 또는 핀포인트. 돌출과 함께 실끌림. 런이 진행될수록 커짐.',
+        evidence: '게이트·팁 온도 설정, 게이트부 냉각 채널, 냉각시간. 감압(서크백) 설정.',
+        verification: '팁 온도 5°C씩↓ 또는 냉각시간↑ 후 돌출 높이 비교.',
+        adjustment: '팁(게이트) 온도↓(미성형·게이트 막힘 감시), 게이트부 냉각 강화, 냉각시간↑, 보압 종료 후 감압 소량 확보.' },
+      { rank: 2, cause: '게이트 형상·치수(랜드 길이, 오리피스 마모·확대, 팁 위치)', category: 'Mold',
+        trigger: '조건을 바꿔도 높이가 일정. 금형 사용이 길어 게이트가 닳음. 특정 캐비티만.',
+        evidence: '게이트 직경·랜드, 팁 선단 위치. 캐비티별 차이.',
+        verification: '게이트 오리피스 직경·랜드 실측, 캐비티별 돌출 높이 비교.',
+        adjustment: '게이트 인서트 교체·랜드 단축, 팁 위치 조정. 돌출이 허용되지 않는 면이면 게이트 자리에 오목부(딤플) 설계 검토.' },
+      { rank: 3, cause: '과보압·보압시간 과다로 게이트부 과충전', category: 'Method',
+        trigger: '보압을 올린 뒤 돌출이 커짐. 게이트 주변 광택·응력 자국 동반.',
+        evidence: '보압·보압시간 이력.',
+        verification: '보압·보압시간 단계↓ 후 높이 비교(싱크 재발 감시).',
+        adjustment: '보압·보압시간을 게이트씰 기준으로 최소화.' },
+      { rank: 4, cause: '밸브게이트 핀 닫힘 타이밍·스트로크·핀 길이 불량', category: 'Mold',
+        trigger: '밸브게이트 사용. 핀 자국이 튀어나오거나 불규칙.',
+        evidence: '밸브핀 닫힘 타이밍·압력, 핀 선단 상태.',
+        verification: '핀 닫힘 시점을 앞뒤로 조정해 비교, 핀 선단 마모·길이 실측.',
+        adjustment: '닫힘 타이밍 조정(보압 종료 직후), 핀 길이·선단 보정 또는 교체.' },
+    ],
+    priorityLogic: '게이트 형식을 먼저 확인한다(입력에 없으면 질문). 핫팁은 온도·냉각, 밸브게이트는 핀, 콜드러너 서브마린·핀포인트는 절단 시점과 게이트 형상. 팁 온도를 내릴 때는 미성형·게이트 블러시 재발을 함께 감시하게 한다.',
+    source: 'taxonomy-35', confidence: 'estimated',
+  },
+
   insert_bond_failure: {
     id: 'insert_bond_failure',
     nameKo: '접합불량', nameEn: 'Insert Bond Failure',
@@ -997,7 +1129,7 @@ export const DEFECT_KB: Record<string, DefectNode> = {
     causes: [
       { rank: 1, cause: '금형온도 부족(계면 조기 고화 → 나노기공 미침투)', category: 'Mold',
         baseProbability: 55,
-        trigger: 'NMT/TRI 인서트 + 금형 실측온도 < 150°C. 설정값 아닌 표면 실측 기준.',
+        trigger: 'NMT/TRI 인서트 + 금형 실측온도 < 150°C. 설정값 아닌 표면 실측 기준(PPS 계열 기준의 현장 하한. PBT·PA계 본딩 그레이드는 공급사 권장 금형온도를 함께 확인).',
         evidence: '금형표면 실측온도(열전대). 파단면 금속측 수지 잔류량. 특허 EP1559542A1: 용융수지가 미세요철 침투 전 고화.',
         verification: '금형 실측온도 150°C+ 확보 후 접합강도 재확인. 온유기만으론 미달 시 카트리지 히터 삽입. 인서트 예열(200°C+) 병행.',
         adjustment: '금형 실측온도 150°C 이상 확보(하한 — 나노기공 20~50nm는 스킨층보다 세 자릿수 작아 계면 스킨 형성 즉시 침투 종료). ⚠️ 온유기(water/oil TCU) 순환만으론 세팅 150°C라도 금형 실측 100°C 미달인 경우 많다 — 실측 150°C+는 보통 금형에 카트리지 히터를 직접 삽입해야 달성된다. 150°C는 하한이고 180°C 이상도 좋다(높을수록 침투 유리). 설정값 아닌 금형표면 실측으로 확인. 인서트 예열(특허 이상조건 200°C+) 가능하면 병행.' },
@@ -1063,17 +1195,58 @@ export function getDefect(defectType: string): DefectNode | undefined {
   }
   // 현장에서 쓰는 다른 이름(정식 이름 매칭에 안 걸리는 표현만)
   for (const [id, aliases] of Object.entries(DEFECT_ALIASES)) {
-    if (aliases.some(a => lower.includes(a))) return DEFECT_KB[id];
+    if (aliases.some(a => c.includes(compact(a)))) return DEFECT_KB[id];
   }
   return undefined;
 }
 
+/**
+ * 복합 입력('플래시/버 + 미성형', '가스 뭉침/흑점')에서 함께 적힌 다른 불량 노드(최대 1개).
+ * 대표 노드(getDefect)와 같은 규칙으로 찾되, 정식 이름·이름 조각·별칭 중 하나가 입력에 들어 있어야 한다.
+ */
+export function getSecondaryDefect(defectType: string): DefectNode | undefined {
+  const primary = getDefect(defectType);
+  if (!primary) return undefined;
+  const c = compact(defectType);
+  const namePart = (p: string) => (/^[a-z0-9 -]+$/.test(p) ? p.length >= 4 : p.length >= 2);
+  for (const node of Object.values(DEFECT_KB)) {
+    if (node.id === primary.id) continue;
+    const parts = [...node.nameEn.split(/[/·]/), ...node.nameKo.split(/[/·]/)].map(compact).filter(namePart);
+    const aliases = (DEFECT_ALIASES[node.id] ?? []).map(compact);
+    if ([...parts, ...aliases].some(p => c.includes(p))) return node;
+  }
+  return undefined;
+}
+
+// 순서가 우선순위다(앞에서 먼저 걸린 노드가 대표). 넓은 말('가스'·'백화'·'깨짐')은 넣지 않는다 — 여러 불량에 걸친다.
 const DEFECT_ALIASES: Record<string, string[]> = {
   // 앱 폼 값은 '크랙 (Crack)'인데 노드 이름은 '크랙/균열'·'Crack/Crazing'이라 이름 매칭에 안 걸렸다(6/5 v1.0부터 크랙 가이드 미주입, 11/25 발견).
   crack: ['크랙', '균열', 'crack', 'crazing'],
   // '표면 광택 불량'처럼 노드 이름 조각과 안 겹치는 직접 입력(11/25 eval cov-pet-gf30).
-  surface_gloss: ['광택'],
-  black_specks: ['검은 점', '검은점', '검정 점', '검정점', '까만 점', '까만점', 'black spot', 'black dot', 'black speck'],
+  surface_gloss: ['광택', 'gloss'],
+  black_specks: ['검은 점', '검정 점', '까만 점', 'black spot', 'black dot', 'black speck'],
+  // v1.30: 실제 추정 기록(12/2 집계)과 현장 용어. 직접 입력한 이름이 노드에 안 걸려 가이드 없이 추정되던 것.
+  short_shot: ['숏샷', '쇼트샷', '쇼트', '미충전', 'short', 'non-fill', 'nonfill'],
+  flash: ['바리', '넘침', 'burr'],
+  sink_mark: ['싱크', '수축', '히케', 'sink', 'read-through', 'read through', '리드스루'],
+  warpage: ['휨', '휘어', '뒤틀', 'warp', 'bowing'],
+  air_trap_burn: ['가스탄', '탄 자국', '탄자국', '디젤', 'diesel', 'burn', 'scorch'],
+  weld_line: ['웰드', '니트라인', 'weld', 'knit'],
+  flow_mark: ['플로우마크', '플로마크', '플로우 마크', '물결무늬', 'flow line'],
+  silver_streak: ['실버', '은조', '실무늬', 'splay', 'silver'],
+  discoloration: ['황변', '누렇', 'yellowing', 'discolor'],
+  jetting: ['젯팅', 'jetting'],
+  delamination: ['층분리', '벗겨', 'delam'],
+  mold_deposit: ['석출', '플레이트아웃', 'plate-out', 'plateout', 'plate out'],
+  stringing: ['드룰', '실 끌림', 'drool'],
+  ejector_marks: ['밀핀 자국', '핀 자국', 'pin mark', 'ejector'],
+  fiber_readout: ['섬유 부상', '섬유 노출', '유리섬유 노출', 'gf 백화', 'glass 돌출', 'fiber'],
+  color_streaks: ['색 줄', '색얼룩', '색 얼룩', 'color streak'],
+  tiger_stripe: ['타이거', '호랑이', 'tiger'],
+  gate_blush: ['블러시', '블러싱', 'blush'],
+  brittleness: ['brittle', '잘 깨', '쉽게 깨'],
+  drag_marks: ['스크래치', '긁힘', '긁힌', '긁힙', 'scratch', 'scuff', 'drag'],
+  gate_vestige: ['하이게이트', '하이 게이트', '게이트 돌출', '게이트 잔여', '게이트 자국 돌출', 'high gate', 'vestige'],
 };
 
 export function getGate(gateId: string): SharedGate | undefined {
@@ -1102,10 +1275,15 @@ function isGateTriggered(
   const hasGF = !!filler && filler !== '없음' && filler.toLowerCase() !== 'none' &&
     (filler.toLowerCase().includes('gf') || filler.toLowerCase().includes('glass'));
 
-  if (isSuperEP) return true;
-  if (hasGF) return true;
-  if (resinSpec && moldAvg > 0 && moldAvg < resinSpec.moldC.min) return true;
-  return false;
+  // v1.30: 금형온도가 입력돼 있으면 권장 하한(GF는 GF 범위 하한) 미달일 때만 붙인다.
+  // 이전에는 GF·super EP면 입력값과 무관하게 항상 붙어, 범위 안인데도 '금형온도 부족' 쪽으로 기울었다
+  // (10/16 PC GF20 금형 115°C 실사용 오답의 뿌리).
+  if (moldAvg > 0 && resinSpec) {
+    const min = hasGF && resinSpec.moldC.gf ? resinSpec.moldC.gf[0] : resinSpec.moldC.min;
+    return moldAvg < min;
+  }
+  // 미입력(또는 수지 사양 없음): GF·super EP에 한해 '실측 확인' 조언을 붙인다.
+  return isSuperEP || hasGF;
 }
 
 export function formatDefectGuide(
@@ -1128,9 +1306,12 @@ export function formatDefectGuide(
   lines.push(`식별 포인트: ${node.discriminators}`);
 
   lines.push('\n우선순위 분기 조언:');
-  for (const c of node.causes.slice(0, 3)) {
+  // v1.30: 4순위 이하와 확인 방법도 넣는다. 이전에는 3순위까지만, 확인 방법 없이 들어가
+  // 패턴 단서가 '5순위 감압 축소'처럼 프롬프트에 없는 순위를 가리켰다.
+  for (const c of node.causes) {
     lines.push(`${c.rank}순위 [${c.category}] ${c.cause} — 활성조건: ${c.trigger}`);
     lines.push(`  증거: ${c.evidence}`);
+    lines.push(`  확인 방법: ${c.verification}`);
     lines.push(`  조정안: ${c.adjustment}`);
   }
 
@@ -1149,13 +1330,26 @@ export function formatDefectGuide(
     lines.push(`\n우선순위 로직: ${node.priorityLogic}`);
   }
 
+  // v1.30: 불량 이름에 다른 불량이 함께 적혀 있으면(복합 입력) 그 노드의 요약도 붙인다.
+  const second = getSecondaryDefect(defectType);
+  if (second) {
+    lines.push(`\n### 함께 입력된 불량: ${second.nameKo} (${second.nameEn})`);
+    lines.push(`식별 포인트: ${second.discriminators}`);
+    for (const c of second.causes.slice(0, 3)) {
+      lines.push(`${c.rank}순위 [${c.category}] ${c.cause} — 활성조건: ${c.trigger}`);
+      lines.push(`  조정안: ${c.adjustment}`);
+    }
+    if (second.priorityLogic) lines.push(`우선순위 로직: ${second.priorityLogic}`);
+    lines.push('두 불량이 한 샷에 함께 나오는 이유(공통 원인)를 먼저 찾고, 한쪽만 고치는 조치가 다른 쪽을 키우는지 확인하라.');
+  }
+
   // 가열방식에 따른 게이트 조언 보강
   const heatingMethod = advSettings.heatingMethod || '';
   let heatingNote = '';
   if (heatingMethod === '카트리지') {
     heatingNote = '\n(가열방식: 카트리지 히터 — hot spot 주의, 금형 내 온도 불균일 가능성 확인 권장)';
   } else if (heatingMethod === '온수기') {
-    heatingNote = '\n(가열방식: 온수기 — 상한 ~149°C. 이 이상 필요 시 가압수 또는 오일 TCU 검토)';
+    heatingNote = '\n(가열방식: 온수기 — 일반(비가압)형은 약 90~95°C, 가압식은 ~149°C가 상한. 이 이상 필요 시 가압수 또는 오일 TCU 검토)';
   } else if (heatingMethod === '온유기') {
     heatingNote = '\n(가열방식: 오일 TCU — 배관 열손실로 실제 금형온도가 설정보다 최대 40°C 낮을 수 있음)';
   }

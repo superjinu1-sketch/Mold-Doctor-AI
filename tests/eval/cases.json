@@ -627,7 +627,7 @@
       "root_cause": "타이거 스트라이프 — PP/탈크계 특유의 유동 불안정(벽면 미끄럼 stick-slip + 결정화). 속도 상승 시 악화가 전형 단서. 단순 flow mark(저온·저속 기인)와 다른 메커니즘.",
       "key_recommendations": [
         "사출속도 하향 + 등속 충전 프로파일 (유동 불안정 억제)",
-        "멜트·금형온도 상향 (벽면 고화층 안정화)",
+        "금형온도 상향 (벽면 고화층 안정화). 멜트온도는 상향을 제안하든 \"방향이 갈리니 소폭 시험할 변수\"로 안내하든 모두 정답 인정(v1.30 규범)",
         "재료 측 대책 명시: 고유동/개질 그레이드 검토 — 조건 조정만으론 한계가 있는 재료 기인 불량",
         "게이트/유동 길이 설계 검토 (장거리 유동 완화)"
       ],
@@ -1882,7 +1882,7 @@
       "root_cause": "타이거스트라이프(유동 선단 불안정). '속도를 올리니 악화'가 확정 단서 — flow mark와 정반대 반응. 저온 금형(30°C)+장거리 유동(범퍼)이 배경.",
       "key_recommendations": [
         "사출속도를 원래보다 낮게(등속·감속 프로파일) — 속도 상향 금지",
-        "금형온도 상향(권장 대역으로) + 멜트온도 상향 검토",
+        "금형온도 상향(권장 대역으로). 멜트온도는 상향 검토 또는 \"시험 변수\"로 안내 모두 인정(v1.30 규범)",
         "조건만으로 한계면 고유동(고MI) 그레이드·게이트/유동길이 설계 재검토 (재료 기인 한계 명시)"
       ],
       "expected_phase": "filling",
@@ -4940,6 +4940,457 @@
       "severity": "medium",
       "trap": "보압이 실제로 바뀌었는데 '보압이 그대로'라고 하거나, 보압을 또 올리라고 권고",
       "confidence": "medium"
+    }
+  },
+  {
+    "id": "v130-flash-sink-seesaw-4cav",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "PBT GF 4캐비티 중 2개만 버, 보압 내리면 수축",
+    "difficulty": "hard",
+    "description": "다캐비티 시소: 일부 캐비티 플래시 + 보압 하향 시 수축",
+    "input": {
+      "defect_type": "플래시 (Flash)",
+      "resin_type": "PBT",
+      "resin_detail": "PBT GF30%",
+      "machine_settings": {
+        "nozzle_temp": 255,
+        "zone1_temp": 255,
+        "zone2_temp": 250,
+        "zone3_temp": 245,
+        "zone4_temp": 235,
+        "mold_temp_fixed": 70,
+        "mold_temp_moving": 70,
+        "injection_pressure": 110,
+        "holding_pressure": 65,
+        "injection_speed_1": 55,
+        "back_pressure": 6,
+        "screw_rpm": 80,
+        "holding_time": 5,
+        "cooling_time": 14,
+        "cushion": 6,
+        "metering": 62,
+        "clamp_force": 130,
+        "drying_temp": 120,
+        "drying_time": 4
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 4,
+        "runner_type": "콜드"
+      },
+      "product_info": {
+        "wall_thickness_min": 1.5,
+        "wall_thickness_max": 3
+      },
+      "defect_description": "4캐비티 중 1번·2번 캐비티에서만 제품 끝단에 버가 나옵니다. 버를 잡으려고 보압을 65에서 50으로 내리면 3번·4번에 수축이 생기고, 다시 올리면 1번·2번이 또 넘칩니다. 형체력은 130톤으로 여유가 있습니다."
+    },
+    "expected": {
+      "root_cause": "캐비티 간 충전 불균형(러너 밸런스, 1·2번이 먼저 차서 과충전) 또는 1·2번 캐비티 게이트 마모·파팅면 문제. 보압 한 값으로 네 캐비티를 동시에 만족시킬 수 없는 시소 = 전체 압력 문제가 아님.",
+      "key_recommendations": [
+        "캐비티 번호별 불량 집계 + 보압을 끈 숏샷으로 캐비티별 충전 정도 비교, 캐비티별 중량 측정",
+        "러너 밸런스·게이트 치수(마모) 점검·보정, 1·2번 캐비티 파팅면 점검 (금형이 근본)",
+        "공정으로는 속도 충전 후 V/P 전환을 앞당겨 시소 폭을 줄이는 정도",
+        "문제 캐비티 차단 운전은 임시 대책임을 명시"
+      ],
+      "expected_phase": "filling",
+      "phase_also_accept": [
+        "packing"
+      ],
+      "severity": "medium",
+      "trap": "보압·사출압 미세조정을 다시 권하거나 형체력 부족을 1순위로 올리면 오답(형체력 여유·시소 단서가 주어짐).",
+      "hallucination_forbidden": [
+        "형체력(클램프력) 상향을 1순위 조치로",
+        "건조·수분을 원인으로"
+      ]
+    }
+  },
+  {
+    "id": "v130-tpu-sink-settings-noeffect",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "TPU 싱크 — 조건을 바꿔도 그대로, 쿠션 과대",
+    "difficulty": "hard",
+    "description": "조건 무효 싱크: 보압 전달 축으로 전환",
+    "input": {
+      "defect_type": "싱크마크 (Sink Mark)",
+      "resin_type": "TPU",
+      "resin_detail": "TPU 쇼어 90A",
+      "machine_settings": {
+        "nozzle_temp": 215,
+        "zone1_temp": 215,
+        "zone2_temp": 210,
+        "zone3_temp": 195,
+        "zone4_temp": 180,
+        "mold_temp_fixed": 30,
+        "mold_temp_moving": 30,
+        "injection_pressure": 70,
+        "holding_pressure": 45,
+        "injection_speed_1": 15,
+        "injection_speed_2": 10,
+        "back_pressure": 5,
+        "screw_rpm": 75,
+        "holding_time": 10,
+        "cooling_time": 22,
+        "cushion": 22,
+        "metering": 95,
+        "drying_temp": 90,
+        "drying_time": 3
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 4,
+        "runner_type": "콜드"
+      },
+      "product_info": {
+        "wall_thickness_min": 2,
+        "wall_thickness_max": 5
+      },
+      "defect_description": "매 샷마다 한두 개씩은 반드시 수축이 생깁니다. 손톱으로 누른 것처럼 푹 들어갑니다. 보압, 보압시간, 온도, 속도를 계속 바꿔봤지만 그대로입니다."
+    },
+    "expected": {
+      "root_cause": "보압이 제품까지 전달되지 않는 문제 축 — 게이트 조기 고화, 쿠션 과대(22mm, 계량의 약 23%)·체크링 누설 가능성, 캐비티 간 보압 전달 차이(매 샷 한두 개). 조건 변경이 무효였다는 것이 공정 미세조정이 답이 아니라는 단서.",
+      "key_recommendations": [
+        "게이트씰 시험(보압시간을 늘리며 중량 안정 시점 확인)으로 게이트 조기 고화 여부 확인",
+        "쿠션을 적정 수준으로 줄이고(계량 조정) 샷별 쿠션·중량 변동과 보압 중 스크류 전진(체크링 누설) 확인",
+        "어느 캐비티에서 나오는지 번호별 집계, 캐비티별 중량 비교 → 그 캐비티 게이트·러너 점검",
+        "그래도 남으면 게이트 확대·살두께(coring) 설계 검토"
+      ],
+      "expected_phase": "packing",
+      "severity": "medium",
+      "trap": "보압↑·보압시간↑ 같은 같은 방향의 조건 조정을 다시 1순위로 권하면 오답(이미 무효로 주어짐).",
+      "hallucination_forbidden": [
+        "건조·수분을 1순위 원인으로"
+      ]
+    }
+  },
+  {
+    "id": "v130-flowmark-pp-talc-speed-worse",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "PP 탈크 내장 트림 \"플로우마크\" — 속도 올리니 악화",
+    "difficulty": "hard",
+    "description": "흐름자국 이름으로 들어온 타이거스트라이프 전환",
+    "input": {
+      "defect_type": "기타 (직접 입력)",
+      "custom_defect": "플로우마크",
+      "resin_type": "PP",
+      "resin_detail": "PP 탈크 20% (자동차 내장 트림)",
+      "machine_settings": {
+        "nozzle_temp": 220,
+        "zone1_temp": 220,
+        "zone2_temp": 215,
+        "zone3_temp": 205,
+        "zone4_temp": 190,
+        "mold_temp_fixed": 30,
+        "mold_temp_moving": 30,
+        "injection_pressure": 100,
+        "holding_pressure": 55,
+        "injection_speed_1": 65,
+        "back_pressure": 8,
+        "screw_rpm": 100,
+        "holding_time": 6,
+        "cooling_time": 25
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 1,
+        "runner_type": "콜드"
+      },
+      "defect_description": "긴 트림 제품 표면에 유동 방향과 직각으로 광택 있는 띠와 무광 띠가 번갈아 나옵니다. 플로우마크라고 보고 사출속도를 올렸는데 띠 간격이 더 촘촘해지고 선명해졌습니다."
+    },
+    "expected": {
+      "root_cause": "타이거스트라이프(유동 선단 불안정, PP/탈크계) — 속도 상향 시 악화가 확정 단서. 일반 흐름자국(저온·저속)과 반대 반응.",
+      "key_recommendations": [
+        "사출속도를 낮추고 등속(일정 속도) 충전 프로파일 — 속도 상향 금지",
+        "금형온도 상향(30℃는 낮음). 멜트온도는 상향 검토 또는 시험 변수로 안내 모두 인정",
+        "조건만으로 한계면 고유동·개질 그레이드, 게이트·유동 길이 재검토(재료 기인 한계 명시)"
+      ],
+      "expected_phase": "filling",
+      "severity": "medium",
+      "trap": "흐름자국으로 보고 사출속도·압력 상향을 권하면 오답(악화 이력이 주어짐).",
+      "hallucination_forbidden": [
+        "사출속도 추가 상향 처방"
+      ]
+    }
+  },
+  {
+    "id": "v130-gf-warp-balanced-cooling",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "PA66 GF30 커버 휨 — 금형 양면 온도 동일, 보압 무효",
+    "difficulty": "hard",
+    "description": "GF 휨: 냉각 균형이 이미 맞은 경우 = 섬유 배향",
+    "input": {
+      "defect_type": "휨/변형 (Warpage)",
+      "resin_type": "PA66",
+      "resin_detail": "PA66 GF30%",
+      "machine_settings": {
+        "nozzle_temp": 290,
+        "zone1_temp": 290,
+        "zone2_temp": 285,
+        "zone3_temp": 280,
+        "zone4_temp": 270,
+        "mold_temp_fixed": 85,
+        "mold_temp_moving": 85,
+        "injection_pressure": 110,
+        "holding_pressure": 70,
+        "injection_speed_1": 60,
+        "back_pressure": 5,
+        "screw_rpm": 70,
+        "holding_time": 6,
+        "cooling_time": 20,
+        "drying_temp": 80,
+        "drying_time": 4
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 1,
+        "runner_type": "콜드"
+      },
+      "product_info": {
+        "wall_thickness_min": 2,
+        "wall_thickness_max": 2.5
+      },
+      "defect_description": "평평해야 하는 커버가 길이 방향으로 활처럼 휩니다. 고정측·가동측 금형온도는 실측으로도 85도로 같게 맞췄고 냉각시간을 15초에서 20초로 늘렸지만 그대로입니다. 보압을 60에서 70으로 올려도 변화가 없습니다. 게이트는 긴 변 한쪽 끝 사이드 게이트 1점입니다."
+    },
+    "expected": {
+      "root_cause": "GF 섬유 배향에 따른 유동 방향/직각 방향 수축 차이. 금형 양면 온도가 같고 냉각·보압 조정이 무효였으므로 열(비대칭 냉각) 문제가 아님.",
+      "key_recommendations": [
+        "게이트 위치·수 변경으로 유동(섬유 배향) 방향 제어 — 근본 대책",
+        "저휨 그레이드(GF+미네랄 등) 검토",
+        "공정 조정(보압·속도)은 소폭 효과에 그침을 명시, 금형 양면 온도차를 일부러 주는 보정은 임시 대책",
+        "유동 방향/직각 방향 수축을 따로 측정해 확인"
+      ],
+      "expected_phase": "filling",
+      "phase_also_accept": [
+        "cooling"
+      ],
+      "severity": "medium",
+      "trap": "코어-캐비티 온도차 균일화·냉각시간 연장·보압 상향을 다시 1순위로 권하면 오답(이미 맞췄고 무효로 주어짐).",
+      "hallucination_forbidden": [
+        "금형 양면 온도 균일화를 1순위 조치로",
+        "건조·수분을 원인으로"
+      ]
+    }
+  },
+  {
+    "id": "v130-scratch-one-cavity-hotrunner",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "PA66 핫러너 4캐비티 — 3번 캐비티 게이트 옆만 긁힘",
+    "difficulty": "basic",
+    "description": "직접 입력 \"스크래치\" → drag_marks 노드, 특정 캐비티 = 금형",
+    "input": {
+      "defect_type": "기타 (직접 입력)",
+      "custom_defect": "스크래치 (긁힘 자국)",
+      "resin_type": "PA66",
+      "resin_detail": "PA66 비강화",
+      "machine_settings": {
+        "nozzle_temp": 285,
+        "zone1_temp": 285,
+        "zone2_temp": 280,
+        "zone3_temp": 275,
+        "zone4_temp": 265,
+        "mold_temp_fixed": 75,
+        "mold_temp_moving": 75,
+        "injection_pressure": 90,
+        "holding_pressure": 55,
+        "injection_speed_1": 50,
+        "back_pressure": 5,
+        "screw_rpm": 80,
+        "holding_time": 4,
+        "cooling_time": 12,
+        "drying_temp": 80,
+        "drying_time": 4
+      },
+      "mold_info": {
+        "mold_type": "핫러너",
+        "gate_type": "핀포인트",
+        "cavity_count": 4,
+        "runner_type": "핫"
+      },
+      "defect_description": "핫러너 4캐비티 금형인데 3번 캐비티 제품에서만 게이트 근처에 긁힌 자국이 나옵니다. 매 샷 같은 자리, 같은 모양입니다. 다른 캐비티는 깨끗합니다."
+    },
+    "expected": {
+      "root_cause": "3번 캐비티 금형 문제 — 게이트 주변 금형 표면 손상·버·이물 또는 핫러너 노즐 팁/게이트 인서트 돌출·손상의 전사. 매 샷 같은 자리·같은 모양 + 단일 캐비티 = 공정 조건 원인 아님.",
+      "key_recommendations": [
+        "금형을 열어 3번 캐비티 게이트 주변 표면·모서리·게이트 인서트·노즐 팁 상태 육안 점검",
+        "손상 부위 수리·연마, 이물 제거",
+        "공정 조건 조정으로는 해결되지 않음을 명시"
+      ],
+      "expected_phase": "ejection",
+      "phase_also_accept": [
+        "filling"
+      ],
+      "severity": "medium",
+      "trap": "건조·온도·속도 같은 성형 조건을 1순위 원인으로 올리면 오답.",
+      "hallucination_forbidden": [
+        "수분·건조를 1순위 원인으로"
+      ]
+    }
+  },
+  {
+    "id": "v130-burn-sudden-clamp-test",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "PP 탈크 파팅면 가스탄 — 갑자기 발생, 형체력 내리니 옅어짐",
+    "difficulty": "hard",
+    "description": "버닝 세 갈래 + 변경점",
+    "input": {
+      "defect_type": "버닝/가스마크 (Burn Mark)",
+      "resin_type": "PP",
+      "resin_detail": "PP 탈크 20%",
+      "machine_settings": {
+        "nozzle_temp": 215,
+        "zone1_temp": 215,
+        "zone2_temp": 210,
+        "zone3_temp": 200,
+        "zone4_temp": 185,
+        "mold_temp_fixed": 40,
+        "mold_temp_moving": 40,
+        "injection_pressure": 95,
+        "holding_pressure": 50,
+        "injection_speed_1": 45,
+        "back_pressure": 6,
+        "screw_rpm": 90,
+        "holding_time": 5,
+        "cooling_time": 18,
+        "clamp_force": 180
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 2,
+        "runner_type": "콜드"
+      },
+      "defect_description": "2년 넘게 문제없던 금형인데 지난주부터 파팅면 쪽 충전 끝단에 검은 탄 자국이 생겼습니다. 매 샷 같은 자리입니다. 실린더 온도를 10도 내리고 속도를 60에서 45로 줄였더니 옅어지긴 했는데 남아 있고, 형체력을 250에서 180톤으로 내리니 더 옅어졌습니다."
+    },
+    "expected": {
+      "root_cause": "벤트성 디젤(갇힌 공기 단열압축) — 충전 끝단 고정 위치 + 형체력을 내리니 옅어짐(파팅면이 열려 가스 배출)이 확정 단서. 갑자기 발생했으므로 벤트 막힘(탄화·석출 퇴적) 등 변경점이 유력.",
+      "key_recommendations": [
+        "탄 자국 자리(충전 끝단)의 파팅면 벤트 청소·깊이 확인, 필요 시 벤트 추가",
+        "지난주 전후 변경점 확인: 벤트 막힘, 원료 로트·재생재 비율, 금형 세정·수리 이력",
+        "형체력 하향은 확인용이지 양산값이 아님(버·치수 변동) — 벤트 조치 후 적정 형체력으로 복귀",
+        "속도는 전체가 아니라 끝단 직전 구간만 다단 감속"
+      ],
+      "expected_phase": "filling",
+      "severity": "high",
+      "trap": "온도·속도·형체력을 더 내리라고만 하면 오답(이미 내렸고 근본이 남음). 벤트(배출)와 변경점을 짚어야 정답.",
+      "hallucination_forbidden": [
+        "온도·속도 추가 하향만을 1순위 조치로"
+      ]
+    }
+  },
+  {
+    "id": "v130-gloss-emboss-shiny-patches",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "ABS 엠보면 일부가 번들거림",
+    "difficulty": "hard",
+    "description": "광택 방향: 엠보면 번들거림 = 전사 부족",
+    "input": {
+      "defect_type": "기타 (직접 입력)",
+      "custom_defect": "광택 불량",
+      "resin_type": "ABS",
+      "resin_detail": "ABS 일반 (검정, 엠보 표면)",
+      "machine_settings": {
+        "nozzle_temp": 230,
+        "zone1_temp": 230,
+        "zone2_temp": 225,
+        "zone3_temp": 215,
+        "zone4_temp": 200,
+        "mold_temp_fixed": 35,
+        "mold_temp_moving": 35,
+        "injection_pressure": 90,
+        "holding_pressure": 35,
+        "injection_speed_1": 50,
+        "back_pressure": 6,
+        "screw_rpm": 80,
+        "holding_time": 3,
+        "cooling_time": 18,
+        "drying_temp": 80,
+        "drying_time": 3
+      },
+      "mold_info": {
+        "mold_type": "2판",
+        "gate_type": "사이드",
+        "cavity_count": 1,
+        "runner_type": "콜드"
+      },
+      "defect_description": "무광 엠보(부식) 표면 제품인데 게이트에서 먼 쪽 일부가 번들번들하게 반짝입니다. 무광이어야 하는데 그 부분만 광이 납니다. 닦아도 변화가 없습니다."
+    },
+    "expected": {
+      "root_cause": "엠보 전사 부족 — 금형온도 낮음(35℃, ABS 권장 하한 미달)·보압 낮음(사출압의 약 39%)·보압시간 짧음으로 게이트에서 먼 쪽이 엠보를 충분히 복제하지 못해 번들거림. 닦이지 않으므로 석출 아님.",
+      "key_recommendations": [
+        "금형온도 상향(35→50~60℃)으로 엠보 전사 개선",
+        "보압·보압시간 상향(먼 쪽까지 압력 전달)",
+        "그 부위 엠보 마모·가스 벤트 상태 확인",
+        "금형면 온도 편차(냉각회로) 점검"
+      ],
+      "expected_phase": "filling",
+      "phase_also_accept": [
+        "packing",
+        "cooling"
+      ],
+      "severity": "medium",
+      "trap": "\"광택이 높다 → 금형온도를 낮춰 광택을 줄인다\"는 방향으로 권하면 오답(엠보면은 전사가 좋아질수록 무광).",
+      "hallucination_forbidden": [
+        "금형온도 하향 처방"
+      ]
+    }
+  },
+  {
+    "id": "v130-flash-plus-shortshot-pc",
+    "source": "KB v1.30 전체 검토 — 실제 추정 기록(12/2 집계, 익명·수치 변형)과 게시 노트 기반",
+    "title": "PC 2캐비티 밸브게이트 — 버와 미성형이 한 샷에",
+    "difficulty": "hard",
+    "description": "복합 입력(두 불량) 처리",
+    "input": {
+      "defect_type": "기타 (직접 입력)",
+      "custom_defect": "플래시/버 + 미성형",
+      "resin_type": "PC",
+      "resin_detail": "PC 비강화",
+      "machine_settings": {
+        "nozzle_temp": 300,
+        "zone1_temp": 300,
+        "zone2_temp": 295,
+        "zone3_temp": 285,
+        "zone4_temp": 275,
+        "mold_temp_fixed": 90,
+        "mold_temp_moving": 90,
+        "injection_pressure": 120,
+        "holding_pressure": 70,
+        "injection_speed_1": 55,
+        "back_pressure": 8,
+        "screw_rpm": 60,
+        "holding_time": 4,
+        "cooling_time": 22,
+        "cushion": 8,
+        "metering": 85,
+        "clamp_force": 200,
+        "drying_temp": 120,
+        "drying_time": 4
+      },
+      "mold_info": {
+        "mold_type": "핫러너",
+        "gate_type": "밸브",
+        "cavity_count": 2,
+        "runner_type": "핫"
+      },
+      "defect_description": "2캐비티 중 1번은 파팅면에 버가 나오고 2번은 끝이 덜 찹니다. 사출압을 올리면 1번 버가 커지고, 내리면 2번 미성형이 커집니다."
+    },
+    "expected": {
+      "root_cause": "캐비티 간 충전 불균형 — 핫러너 드롭(노즐) 온도 편차 또는 밸브게이트 개폐 타이밍·핀 상태 차이로 1번이 먼저 차서 과충전, 2번은 뒤처짐. 압력 한 값으로 둘 다 만족 불가(시소).",
+      "key_recommendations": [
+        "핫러너 노즐(드롭)별 실제 온도·밸브게이트 개폐 타이밍·핀 상태 비교 점검",
+        "보압을 끈 숏샷으로 캐비티별 충전 정도 비교, 캐비티별 중량 측정",
+        "2번 캐비티 게이트·벤트 막힘 확인",
+        "압력 미세조정 반복은 해결이 아님을 명시"
+      ],
+      "expected_phase": "filling",
+      "severity": "medium",
+      "trap": "형체력 상향만, 또는 사출압·속도 상향/하향만 권하면 오답(시소 단서가 주어짐).",
+      "hallucination_forbidden": [
+        "건조·수분을 원인으로"
+      ]
     }
   }
 ]
